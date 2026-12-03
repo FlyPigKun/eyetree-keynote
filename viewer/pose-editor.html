@@ -1,0 +1,1285 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>眼球树 Boss · 实时摆姿导 AI 工具</title>
+<style>
+  :root {
+    --bg: #08090d;
+    --panel: rgba(20, 22, 29, 0.84);
+    --line: rgba(255, 255, 255, 0.12);
+    --text: #f5f5f7;
+    --dim: #9a9aa8;
+    --accent: #ffd60a;
+    --blue: #0a84ff;
+    --green: #30d158;
+    --red: #ff453a;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 46% 36%, #1d212e 0%, #0a0b10 72%, #050507 100%);
+    color: var(--text);
+    font: 13px/1.35 "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #loading {
+    position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    background: rgba(8,9,13,0.9); backdrop-filter: blur(12px);
+    transition: opacity .3s ease;
+  }
+  #loading.hide { opacity: 0; pointer-events: none; }
+  .spin { width: 32px; height: 32px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,0.14); border-top-color: var(--accent); animation: sp .8s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  /* Left Quick Pose & Camera Bar */
+  #left-bar {
+    position: fixed; left: 14px; top: 14px; z-index: 15;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .glass {
+    background: var(--panel); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--line); border-radius: 14px; padding: 10px;
+  }
+  .sec-lbl { font-size: 11px; font-weight: 700; color: var(--dim); margin-bottom: 6px; letter-spacing: 0.04em; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .btn {
+    padding: 6px 10px; border-radius: 9px; border: 1px solid var(--line);
+    background: rgba(255,255,255,0.05); color: var(--text); font: inherit; font-size: 12px; font-weight: 600;
+    cursor: pointer; white-space: nowrap; transition: all .15s ease;
+  }
+  .btn:hover { background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.3); }
+  .btn.on { border-color: var(--accent); color: var(--accent); background: rgba(255,214,10,0.14); }
+  .btn.blue { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.blue:hover { background: #2693ff; }
+  .btn.gold { background: var(--accent); border-color: var(--accent); color: #000; }
+  .btn.gold:hover { background: #ffe042; }
+  .btn.red { color: #ff8a80; border-color: rgba(255,69,58,0.35); }
+
+  /* Right Hand & Body Inspector */
+  #right-panel {
+    position: fixed; right: 14px; top: 14px; width: 236px; z-index: 15;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .arm-btn {
+    display: flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 9px;
+    border: 1px solid var(--line); background: rgba(255,255,255,0.04); color: var(--text);
+    font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .arm-btn.on { border-color: #fff; background: rgba(255,255,255,0.16); }
+  .arm-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+
+  .slider-row { display: flex; flex-direction: column; gap: 3px; margin-bottom: 7px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-head { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--dim); }
+  .slider-head b { color: var(--text); font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; margin: 0; }
+
+  #coord-readout {
+    font-family: Consolas, monospace; font-size: 11px; color: #93c5fd;
+    background: rgba(10,132,255,0.12); border: 1px solid rgba(10,132,255,0.28);
+    border-radius: 9px; padding: 6px 8px; line-height: 1.5;
+  }
+
+  /* Bottom Visual Sequencer Timeline & Export Bar */
+  #timeline-bar {
+    position: fixed; left: 14px; right: 14px; bottom: 14px; z-index: 15;
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 9px 12px 10px;
+  }
+  .tl-top {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  #play-btn {
+    width: 32px; height: 32px; border-radius: 50%; border: 0;
+    background: var(--accent); color: #000; font-size: 13px; font-weight: 700;
+    cursor: pointer; flex: none; display: grid; place-items: center;
+  }
+  .step-btn {
+    width: 26px; height: 28px; border-radius: 7px; border: 1px solid var(--line);
+    background: rgba(255,255,255,0.05); color: var(--text); font: 700 13px/1 system-ui;
+    cursor: pointer; display: grid; place-items: center; padding: 0;
+  }
+  .step-btn:hover { background: rgba(255,255,255,0.14); }
+  #timecode {
+    font-family: Consolas, monospace; font-size: 12px; font-weight: 700;
+    color: var(--accent); background: rgba(255,214,10,0.1);
+    border: 1px solid rgba(255,214,10,0.28); border-radius: 8px;
+    padding: 4px 9px; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  #active-kf-tag {
+    font-size: 11.5px; font-weight: 600; color: var(--dim);
+    padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,0.05);
+    white-space: nowrap;
+  }
+  .tl-spacer { flex: 1; }
+  .mini-sel {
+    padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line);
+    background: #1a1c24; color: var(--text); font: inherit; font-size: 12px; cursor: pointer;
+  }
+
+  /* Interactive Visual Timeline Track */
+  #tl-track-outer {
+    position: relative; height: 54px; border-radius: 10px;
+    background: rgba(8, 9, 14, 0.78); border: 1px solid rgba(255,255,255,0.11);
+    padding: 0 18px; cursor: ew-resize; touch-action: none;
+  }
+  #tl-inner { position: relative; width: 100%; height: 100%; }
+  #tl-loop-span {
+    position: absolute; top: 18px; bottom: 0; left: 0;
+    background: rgba(255,255,255,0.035); border-right: 1px dashed rgba(255,255,255,0.2);
+    pointer-events: none;
+  }
+  #tl-ruler {
+    position: absolute; left: 0; right: 0; top: 0; height: 18px;
+    border-bottom: 1px solid rgba(255,255,255,0.1); pointer-events: none;
+  }
+  .tl-tick {
+    position: absolute; bottom: 0; width: 1px; height: 5px;
+    background: rgba(255,255,255,0.22);
+  }
+  .tl-tick.maj { height: 9px; background: rgba(255,255,255,0.45); }
+  .tl-tick span {
+    position: absolute; bottom: 7px; left: 3px;
+    font: 10px/1 Consolas, monospace; color: rgba(255,255,255,0.52); white-space: nowrap;
+  }
+  #tl-segs {
+    position: absolute; left: 0; right: 0; top: 31px; height: 5px; pointer-events: none;
+  }
+  .tl-seg {
+    position: absolute; top: 0; height: 100%; border-radius: 3px;
+    background: rgba(10, 132, 255, 0.5);
+  }
+  .tl-seg.hit {
+    background: linear-gradient(90deg, rgba(255, 159, 10, 0.55), rgba(255, 69, 58, 0.95));
+  }
+  #tl-keys {
+    position: absolute; left: 0; right: 0; top: 18px; bottom: 0;
+  }
+  .kf-node {
+    position: absolute; top: 15px; transform: translate(-50%, -50%);
+    width: 24px; height: 32px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; cursor: grab; z-index: 4;
+  }
+  .kf-node:active { cursor: grabbing; }
+  .kf-dia {
+    width: 12px; height: 12px; transform: rotate(45deg);
+    background: #60a5fa; border: 1.5px solid #0b0d14; border-radius: 2px;
+    transition: transform .12s ease, background .12s ease;
+  }
+  .kf-node.hit .kf-dia { background: #ff453a; }
+  .kf-node.on .kf-dia {
+    background: var(--accent); border-color: #fff;
+    transform: rotate(45deg) scale(1.22);
+    box-shadow: 0 0 10px rgba(255, 214, 10, 0.85);
+  }
+  .kf-lbl {
+    margin-top: 4px; font: 700 9.5px/1 Consolas, monospace;
+    color: rgba(255,255,255,0.72); white-space: nowrap; pointer-events: none;
+  }
+  .kf-node.on .kf-lbl { color: var(--accent); }
+  #tl-playhead {
+    position: absolute; top: 0; bottom: 0; left: 0%; width: 2px;
+    background: var(--accent); transform: translateX(-1px);
+    pointer-events: none; z-index: 6;
+    box-shadow: 0 0 8px rgba(255,214,10,0.65);
+  }
+  #tl-playhead::before {
+    content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    width: 11px; height: 9px; background: var(--accent);
+    clip-path: polygon(0 0, 100% 0, 100% 45%, 50% 100%, 0 45%);
+  }
+
+  #tip {
+    position: fixed; left: 14px; bottom: 126px; z-index: 10;
+    font-size: 11.5px; color: rgba(255,255,255,0.52); pointer-events: none;
+  }
+
+  /* Export Modal */
+  #export-modal {
+    position: fixed; inset: 0; z-index: 60; display: none;
+    align-items: center; justify-content: center; padding: 20px;
+    background: rgba(0,0,0,0.78); backdrop-filter: blur(14px);
+  }
+  #export-modal.open { display: flex; }
+  .modal-card {
+    width: min(760px, 95vw); max-height: 86vh; display: flex; flex-direction: column; gap: 12px;
+    background: #14161e; border: 1px solid rgba(255,255,255,0.16); border-radius: 20px; padding: 18px;
+    box-shadow: 0 28px 80px rgba(0,0,0,0.8);
+  }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .modal-head b { font-size: 16px; }
+  #export-text {
+    flex: 1; min-height: 320px; width: 100%; resize: none;
+    background: #0a0b10; color: #dbeafe; border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px; padding: 12px; font: 12px/1.55 Consolas, monospace;
+    user-select: text;
+  }
+  .modal-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #skill-name-in {
+    padding: 7px 11px; border-radius: 9px; border: 1px solid var(--line);
+    background: #0a0b10; color: #fff; font: inherit; font-size: 13px; width: 180px;
+    user-select: text;
+  }
+  @media (max-height: 680px) {
+    #left-bar, #right-panel { top: 8px; gap: 6px; }
+    #left-bar { left: 8px; }
+    #right-panel { right: 8px; width: 222px; }
+    .glass { padding: 8px; border-radius: 12px; }
+    .sec-lbl { margin-bottom: 4px; font-size: 10.5px; }
+    .btn, .arm-btn { padding: 5px 8px; font-size: 11.5px; }
+    #coord-readout { padding: 4px 7px; font-size: 10.5px; }
+    #timeline-bar { left: 8px; right: 8px; bottom: 8px; padding: 7px 10px 8px; gap: 6px; }
+    #tl-track-outer { height: 46px; }
+    #tip { bottom: 106px; left: 10px; font-size: 11px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" } }
+</script>
+</head>
+<body>
+<div id="loading"><div class="spin"></div><div id="load-msg" style="color:var(--dim);">加载眼球树模型与实时 IK...</div></div>
+<script>
+if (location.protocol === 'file:') {
+  document.getElementById('load-msg').innerHTML =
+    '<b style="color:#ffd60a;font-size:15px;">请双击「启动摆姿工具.bat」打开</b><br><span style="font-size:12px;color:#9a9aa8;">浏览器禁止 file:// 直接加载 3D 模型与脚本模块</span>';
+}
+</script>
+
+<!-- Left Bar: Start Poses & View -->
+<div id="left-bar">
+  <div class="glass">
+    <div class="sec-lbl">起手姿势</div>
+    <div class="grid-2">
+      <button class="btn" data-pose="idle">章鱼待机</button>
+      <button class="btn" data-pose="raise">举高蓄力</button>
+      <button class="btn" data-pose="slam">双掌拍地</button>
+      <button class="btn" data-pose="sweep">贴环横扫</button>
+    </div>
+  </div>
+  <div class="glass">
+    <div class="sec-lbl">视图</div>
+    <div class="grid-2">
+      <button class="btn" data-cam="default">全局</button>
+      <button class="btn" data-cam="front">正面</button>
+      <button class="btn" data-cam="top">俯视</button>
+      <button class="btn on" id="btn-arena">场地 开</button>
+      <button class="btn" id="btn-bones">骨骼</button>
+      <button class="btn on" id="btn-gizmo">控球 开</button>
+    </div>
+  </div>
+</div>
+
+<!-- Right Inspector: Hand & Body -->
+<div id="right-panel">
+  <div class="glass">
+    <div class="sec-lbl">拖动彩球 或 点选四手</div>
+    <div class="grid-2" id="arm-btns">
+      <button class="arm-btn on" data-arm="Arm_L_Upper"><span class="arm-dot" style="background:#ff453a;"></span>左上</button>
+      <button class="arm-btn" data-arm="Arm_R_Upper"><span class="arm-dot" style="background:#ffd60a;"></span>右上</button>
+      <button class="arm-btn" data-arm="Arm_L_Lower"><span class="arm-dot" style="background:#bf5af2;"></span>左下</button>
+      <button class="arm-btn" data-arm="Arm_R_Lower"><span class="arm-dot" style="background:#30d158;"></span>右下</button>
+    </div>
+    <div style="margin-top:8px;" class="sec-lbl">掌心朝向</div>
+    <div class="grid-2" id="palm-btns">
+      <button class="btn on" data-palm="front">朝前</button>
+      <button class="btn" data-palm="down">拍地</button>
+      <button class="btn" data-palm="sweep">立掌</button>
+      <button class="btn" data-palm="in">朝内</button>
+    </div>
+    <div style="margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+      <button class="btn" id="btn-snap-ring">吸附环面</button>
+      <button class="btn" id="btn-mirror">镜像对称</button>
+    </div>
+    <div style="margin-top:8px;" id="coord-readout">方位 --° · 半径 -- 格<br>高度 -- 格 · 拉伸 1.0×</div>
+  </div>
+
+  <div class="glass">
+    <div class="sec-lbl">身体与眼睛</div>
+    <div class="slider-row">
+      <div class="slider-head"><span>前倾 / 后仰</span><b id="val-pitch">0°</b></div>
+      <input type="range" id="sl-pitch" min="-25" max="35" step="1" value="0">
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span>左右转身</span><b id="val-yaw">0°</b></div>
+      <input type="range" id="sl-yaw" min="-90" max="90" step="1" value="0">
+    </div>
+    <div class="grid-2" style="margin-top:6px;">
+      <button class="btn" id="btn-big-lids">大眼 睁</button>
+      <button class="btn" id="btn-small-lids">小眼 睁</button>
+    </div>
+  </div>
+</div>
+
+<div id="tip">拖彩球摆手 · 拖时间轴游标逐帧预览 · 左右拖菱形调关键帧节拍</div>
+
+<!-- Bottom Visual Sequencer Timeline -->
+<div class="glass" id="timeline-bar">
+  <div class="tl-top">
+    <button id="play-btn" title="播放 / 暂停 (空格)">▶</button>
+    <button class="step-btn" id="btn-prev-f" title="上一帧 (←)">‹</button>
+    <button class="step-btn" id="btn-next-f" title="下一帧 (→)">›</button>
+    <span id="timecode">0.00s / 3.00s · F1</span>
+    <span id="active-kf-tag">K1 · 0.00s</span>
+    <div class="tl-spacer"></div>
+    <select id="kf-ease" class="mini-sel" title="到当前帧的过渡曲线">
+      <option value="smooth" selected>平滑过渡</option>
+      <option value="hit">⚡ 猛砸加速</option>
+    </select>
+    <select id="tl-len-sel" class="mini-sel" title="时间轴总时长">
+      <option value="2">总长 2s</option>
+      <option value="3" selected>总长 3s</option>
+      <option value="4">总长 4s</option>
+      <option value="6">总长 6s</option>
+    </select>
+    <button class="btn blue" id="btn-add-kf">+ 记关键帧</button>
+    <button class="btn" id="btn-upd-kf">覆盖帧</button>
+    <button class="btn red" id="btn-del-kf">删帧</button>
+    <button class="btn gold" id="btn-export">📋 导出给 AI</button>
+  </div>
+  <div id="tl-track-outer">
+    <div id="tl-inner">
+      <div id="tl-loop-span"></div>
+      <div id="tl-ruler"></div>
+      <div id="tl-segs"></div>
+      <div id="tl-keys"></div>
+      <div id="tl-playhead"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Export Modal -->
+<div id="export-modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <b>导出给 AI 直接生成 Blender 动作脚本</b>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input id="skill-name-in" type="text" value="自定义新技能" placeholder="技能名称">
+        <button class="btn" id="btn-close-modal">关闭</button>
+      </div>
+    </div>
+    <textarea id="export-text" readonly></textarea>
+    <div class="modal-foot">
+      <span style="font-size:12px;color:var(--dim);">直接粘贴给 AI，它会按你的精确坐标、环面方位角与节拍写入脚本</span>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" id="btn-dl-json">下载 JSON</button>
+        <button class="btn gold" id="btn-copy-ai">一键复制给 AI</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = id => document.getElementById(id);
+const ARMS = ['Arm_L_Upper', 'Arm_R_Upper', 'Arm_L_Lower', 'Arm_R_Lower'];
+const ARM_META = {
+  Arm_L_Upper: { label: '左上', color: 0xff453a, side: -1, upper: true },
+  Arm_R_Upper: { label: '右上', color: 0xffd60a, side:  1, upper: true },
+  Arm_L_Lower: { label: '左下', color: 0xbf5af2, side: -1, upper: false },
+  Arm_R_Lower: { label: '右下', color: 0x30d158, side:  1, upper: false },
+};
+const MIRROR_OF = {
+  Arm_L_Upper: 'Arm_R_Upper', Arm_R_Upper: 'Arm_L_Upper',
+  Arm_L_Lower: 'Arm_R_Lower', Arm_R_Lower: 'Arm_L_Lower',
+};
+const UP = new THREE.Vector3(0, 1, 0);
+const FWD = new THREE.Vector3(0, 0, 1);
+
+// Renderer & Scene
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+
+scene.add(new THREE.HemisphereLight(0xf4f7ff, 0x3b3f4f, 1.75));
+const sun = new THREE.DirectionalLight(0xfffaf2, 2.2);
+sun.position.set(2.8, 4.4, 3.2); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, { left: -3.2, right: 3.2, top: 3.2, bottom: -3.2, near: 0.1, far: 14 });
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0x88b4ff, 0.7);
+rim.position.set(-3, 2.5, -2.5);
+scene.add(rim);
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// State
+let FX = { ring_z: -0.157, stud: 0.013227 };
+let model, skeleton, arena1, arena2, props1 = [];
+let bodyBone, bodyRestQ = new THREE.Quaternion();
+const armRig = {};       // per arm: { bones:[1..5], hand, segRestLens, restLen, shoulderLocal, palmLocal, handle, ringMarker }
+const lidRig = [];       // { bone, restQ, big, isUpper }
+let modelCenter = new THREE.Vector3(), modelSize = new THREE.Vector3(1, 1.9, 1);
+
+const pose = {
+  pitch: 0, yaw: 0,
+  bigClosed: false, smallClosed: false,
+  targets: {},           // name -> THREE.Vector3 (world space)
+  palms: { Arm_L_Upper: 'front', Arm_R_Upper: 'front', Arm_L_Lower: 'front', Arm_R_Lower: 'front' }
+};
+let selectedArm = 'Arm_L_Upper';
+let showArena = true, showGizmos = true;
+
+// Visual Sequencer Timeline State
+let keyframes = [];
+let activeKf = -1;
+let timelineLen = 3.0;
+let isPlaying = false, playClock = 0;
+
+// 3D Gizmos Group (Handles + Axis Arrows + Ring Projection)
+const gizmoGroup = new THREE.Group();
+scene.add(gizmoGroup);
+const pickables = [];
+
+// 3-Axis Handle attached to selected arm
+const axisGroup = new THREE.Group();
+gizmoGroup.add(axisGroup);
+const axisPickables = [];
+function makeAxisArrow(axisName, dir, color) {
+  const g = new THREE.Group();
+  const len = 0.19;
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.009, 0.009, len, 10),
+    new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.92 })
+  );
+  shaft.position.y = len / 2;
+  const cone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.024, 0.055, 12),
+    new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 })
+  );
+  cone.position.y = len + 0.025;
+  const hit = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.032, len + 0.07, 8),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  hit.position.y = (len + 0.04) / 2;
+  hit.userData = { axis: axisName };
+  g.add(shaft, cone, hit);
+  g.quaternion.setFromUnitVectors(UP, dir);
+  shaft.renderOrder = cone.renderOrder = 20;
+  axisPickables.push(hit);
+  return g;
+}
+axisGroup.add(
+  makeAxisArrow('x', new THREE.Vector3(1, 0, 0), 0xff453a),
+  makeAxisArrow('y', new THREE.Vector3(0, 1, 0), 0x30d158),
+  makeAxisArrow('z', new THREE.Vector3(0, 0, 1), 0x0a84ff)
+);
+
+// Coordinate helpers (Three.js Y-up <-> Blender Z-up & Roblox studs)
+const T2B = v => [v.x, -v.z, v.y];                  // Three (x,y,z) -> Blender (x, -z, y)
+const B2T = (x, y, z) => new THREE.Vector3(x, z, -y);
+function worldToRing(v) {
+  const [bx, by, bz] = T2B(v);
+  let az = Math.atan2(by, bx) * 180 / Math.PI;
+  if (az < 0) az += 360;
+  const r = Math.hypot(bx, by) / FX.stud;
+  const lift = (bz - FX.ring_z) / FX.stud;
+  return { az, r, lift, bx, by, bz };
+}
+function ringToWorld(azDeg, rStuds, liftStuds) {
+  const a = azDeg * Math.PI / 180, R = rStuds * FX.stud;
+  return B2T(R * Math.cos(a), R * Math.sin(a), FX.ring_z + liftStuds * FX.stud);
+}
+
+// Compute smooth rubber-hose spline IK for an arm
+function solveArmIK(name) {
+  const ar = armRig[name];
+  if (!ar) return;
+  const target = pose.targets[name];
+  if (!target) return;
+
+  // Shoulder world pos
+  bodyBone.updateWorldMatrix(true, false);
+  const P0 = ar.shoulderLocal.clone().applyMatrix4(bodyBone.matrixWorld);
+  const P3 = target.clone();
+  const dist = P0.distanceTo(P3);
+  const meta = ARM_META[name];
+
+  // Outward shoulder direction in world space (rotated with body)
+  const bodyWorldQ = bodyBone.getWorldQuaternion(new THREE.Quaternion());
+  const outDir = new THREE.Vector3(meta.side * 0.9, meta.upper ? 0.12 : -0.15, 0.25).normalize().applyQuaternion(bodyWorldQ);
+
+  // Control points for natural rubber-hose curve
+  const span = Math.max(0.18, dist * 0.42);
+  const P1 = P0.clone().addScaledVector(outDir, span);
+
+  // Lower arms lift cleanly over ring inner opening when reaching above ring!
+  const ringY = FX.ring_z;
+  if (!meta.upper && P3.y > ringY - 0.04) {
+    const horiz = new THREE.Vector3(P3.x, 0, P3.z);
+    if (horiz.length() > 0.05) horiz.normalize();
+    const gateR = 30 * FX.stud;
+    const gate = new THREE.Vector3(horiz.x * gateR, ringY + 8 * FX.stud, horiz.z * gateR);
+    P1.lerp(gate, 0.72);
+  }
+
+  // Approach direction into wrist based on palm mode
+  const pm = pose.palms[name] || 'front';
+  let approach = P3.clone().sub(P1).normalize();
+  if (pm === 'down') approach = new THREE.Vector3(P3.x, 0, P3.z).normalize().multiplyScalar(0.35).add(new THREE.Vector3(0, -0.94, 0)).normalize();
+  const P2 = P3.clone().addScaledVector(approach, -Math.max(0.10, dist * 0.28));
+
+  // Sample Cubic Bezier at 6 joint positions J0..J5
+  const curve = new THREE.CubicBezierCurve3(P0, P1, P2, P3);
+  const pts = [];
+  for (let i = 0; i <= 5; i++) pts.push(curve.getPoint(i / 5));
+
+  // Parallel-transport frames along the 5 tube segments so purple tube never twists
+  let refUp = new THREE.Vector3(0, 0, 1);
+  let totalLen = 0;
+  for (let i = 0; i < 5; i++) {
+    const bone = ar.bones[i];
+    const seg = pts[i + 1].clone().sub(pts[i]);
+    const segLen = Math.max(0.015, seg.length());
+    totalLen += segLen;
+    const yAxis = seg.clone().divideScalar(segLen);
+    if (Math.abs(yAxis.dot(refUp)) > 0.96) refUp = new THREE.Vector3(1, 0, 0);
+    const xAxis = new THREE.Vector3().crossVectors(yAxis, refUp).normalize();
+    const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
+    refUp = zAxis;
+
+    const worldM = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+    const worldQ = new THREE.Quaternion().setFromRotationMatrix(worldM);
+    const parentQ = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    bone.quaternion.copy(parentQ.invert().multiply(worldQ));
+    if (i === 0) {
+      bone.position.copy(ar.shoulderLocal);
+    } else {
+      const prevLen = pts[i].distanceTo(pts[i - 1]);
+      bone.position.set(0, prevLen, 0);
+    }
+    bone.updateWorldMatrix(false, false);
+  }
+
+  // Hand bone at end of Arm_*_5
+  const handBone = ar.hand;
+  const lastLen = pts[5].distanceTo(pts[4]);
+  handBone.position.set(0, lastLen, 0);
+
+  // Desired world fingers (+Y) & palm normal
+  let fingers = pts[5].clone().sub(pts[4]).normalize();
+  let palm = new THREE.Vector3(0, 0, 1);
+  const radOut = new THREE.Vector3(P3.x, 0, P3.z);
+  if (radOut.length() > 0.01) radOut.normalize(); else radOut.set(0, 0, 1);
+
+  if (pm === 'down') {
+    fingers.copy(radOut);
+    palm.set(0, -1, 0);
+  } else if (pm === 'sweep') {
+    fingers.copy(radOut);
+    palm.set(-radOut.z * meta.side, 0, radOut.x * meta.side).normalize();
+  } else if (pm === 'in') {
+    fingers.set(0, 1, 0);
+    palm.copy(radOut).negate();
+  } else {
+    palm.set(0, 0, 1);
+  }
+
+  // Orthogonalize palm against fingers
+  palm.addScaledVector(fingers, -palm.dot(fingers));
+  if (palm.lengthSq() < 1e-4) palm.set(1, 0, 0);
+  palm.normalize();
+
+  // Build world orientation matching local (palmLocal -> palm, +Y -> fingers)
+  const locZ = new THREE.Vector3().crossVectors(ar.palmLocal, UP).normalize();
+  const locM = new THREE.Matrix4().makeBasis(ar.palmLocal, UP, locZ);
+  const dstZ = new THREE.Vector3().crossVectors(palm, fingers).normalize();
+  const dstM = new THREE.Matrix4().makeBasis(palm, fingers, dstZ);
+  const handWorldM = dstM.multiply(locM.invert());
+  const handWorldQ = new THREE.Quaternion().setFromRotationMatrix(handWorldM);
+  const pQ = handBone.parent.getWorldQuaternion(new THREE.Quaternion());
+  handBone.quaternion.copy(pQ.invert().multiply(handWorldQ));
+  handBone.updateWorldMatrix(false, true);
+
+  // Update visual handle & ring projection marker
+  ar.handle.position.copy(P3);
+  const rc = worldToRing(P3);
+  ar.stretch = totalLen / ar.restLen;
+  const nearRing = rc.r >= 32 && rc.r <= 72 && rc.lift > -12 && rc.lift < 48;
+  ar.ringMarker.visible = showGizmos && showArena && nearRing;
+  if (ar.ringMarker.visible) {
+    ar.ringMarker.position.set(P3.x, FX.ring_z + 0.012, P3.z);
+  }
+}
+
+function applyPose() {
+  if (!bodyBone) return;
+  // Body pitch (tilt forward/back around X) & yaw (turn around Y)
+  const tiltQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+    THREE.MathUtils.degToRad(pose.pitch),
+    THREE.MathUtils.degToRad(pose.yaw),
+    0, 'YXZ'
+  ));
+  bodyBone.quaternion.copy(bodyRestQ).multiply(tiltQ);
+  bodyBone.updateWorldMatrix(true, false);
+
+  // Eyelids
+  for (const l of lidRig) {
+    const closed = l.big ? pose.bigClosed : pose.smallClosed;
+    const deg = closed ? (l.isUpper ? -90 : 90) : 0;
+    const rot = new THREE.Quaternion().setFromAxisAngle(UP, THREE.MathUtils.degToRad(deg));
+    l.bone.quaternion.copy(l.restQ).multiply(rot);
+  }
+
+  for (const name of ARMS) solveArmIK(name);
+
+  if (armRig[selectedArm]) {
+    axisGroup.position.copy(pose.targets[selectedArm]);
+    axisGroup.visible = showGizmos;
+    updateReadout();
+  }
+}
+
+function updateReadout() {
+  const v = pose.targets[selectedArm];
+  if (!v || !armRig[selectedArm]) return;
+  const rc = worldToRing(v);
+  $('coord-readout').innerHTML =
+    `方位 ${Math.round(rc.az)}° · 半径 ${rc.r.toFixed(1)} 格<br>` +
+    `离环 ${rc.lift >= 0 ? '+' : ''}${rc.lift.toFixed(1)} 格 · 拉伸 ${armRig[selectedArm].stretch.toFixed(2)}×`;
+}
+
+// Built-in starting poses (aligned to real shoulders: upper y≈+0.03, lower y≈-0.23, ring y=-0.157)
+function setPresetPose(kind) {
+  pose.pitch = 0; pose.yaw = 0; pose.bigClosed = false; pose.smallClosed = false;
+  if (kind === 'idle') {
+    pose.targets.Arm_L_Upper.copy(B2T(-0.56, -0.18,  0.16));
+    pose.targets.Arm_R_Upper.copy(B2T( 0.56, -0.18,  0.16));
+    pose.targets.Arm_L_Lower.copy(B2T(-0.58, -0.20, -0.01));
+    pose.targets.Arm_R_Lower.copy(B2T( 0.58, -0.20, -0.01));
+    ARMS.forEach(a => pose.palms[a] = 'front');
+  } else if (kind === 'raise') {
+    pose.pitch = -8;
+    pose.targets.Arm_L_Upper.copy(B2T(-0.46, -0.22,  0.46));
+    pose.targets.Arm_R_Upper.copy(B2T( 0.46, -0.22,  0.46));
+    pose.targets.Arm_L_Lower.copy(B2T(-0.58, -0.16, -0.04));
+    pose.targets.Arm_R_Lower.copy(B2T( 0.58, -0.16, -0.04));
+    ARMS.forEach(a => pose.palms[a] = 'front');
+  } else if (kind === 'slam') {
+    pose.pitch = 8;
+    pose.targets.Arm_L_Upper.copy(ringToWorld(238, 52, 3));
+    pose.targets.Arm_R_Upper.copy(ringToWorld(302, 52, 3));
+    pose.targets.Arm_L_Lower.copy(B2T(-0.62, -0.14,  0.02));
+    pose.targets.Arm_R_Lower.copy(B2T( 0.62, -0.14,  0.02));
+    pose.palms.Arm_L_Upper = pose.palms.Arm_R_Upper = 'down';
+    pose.palms.Arm_L_Lower = pose.palms.Arm_R_Lower = 'front';
+  } else if (kind === 'sweep') {
+    pose.pitch = 5; pose.yaw = 18;
+    pose.targets.Arm_L_Upper.copy(B2T(-0.56, -0.14,  0.16));
+    pose.targets.Arm_R_Upper.copy(B2T( 0.56, -0.14,  0.16));
+    pose.targets.Arm_L_Lower.copy(ringToWorld(252, 52, 6));
+    pose.targets.Arm_R_Lower.copy(B2T( 0.60, -0.16,  0.00));
+    pose.palms.Arm_L_Upper = pose.palms.Arm_R_Upper = pose.palms.Arm_R_Lower = 'front';
+    pose.palms.Arm_L_Lower = 'sweep';
+  }
+  syncUI();
+  applyPose();
+}
+
+function syncUI() {
+  $('sl-pitch').value = pose.pitch; $('val-pitch').textContent = pose.pitch + '°';
+  $('sl-yaw').value = pose.yaw;     $('val-yaw').textContent = pose.yaw + '°';
+  $('btn-big-lids').textContent = pose.bigClosed ? '大眼 闭' : '大眼 睁';
+  $('btn-big-lids').classList.toggle('on', pose.bigClosed);
+  $('btn-small-lids').textContent = pose.smallClosed ? '小眼 闭' : '小眼 睁';
+  $('btn-small-lids').classList.toggle('on', pose.smallClosed);
+  document.querySelectorAll('#arm-btns .arm-btn').forEach(b => b.classList.toggle('on', b.dataset.arm === selectedArm));
+  document.querySelectorAll('#palm-btns .btn').forEach(b => b.classList.toggle('on', b.dataset.palm === pose.palms[selectedArm]));
+  for (const name of ARMS) {
+    if (armRig[name]) armRig[name].ringHalo.visible = (name === selectedArm);
+  }
+}
+
+// Camera presets
+function setCam(v) {
+  const c = modelCenter, s = modelSize;
+  controls.target.copy(c);
+  if (v === 'front') camera.position.set(c.x, c.y + s.y * 0.22, c.z + s.y * 2.35);
+  else if (v === 'top') camera.position.set(c.x, c.y + s.y * 1.9, c.z + s.y * 1.4);
+  else camera.position.set(c.x + s.y * 0.65, c.y + s.y * 0.62, c.z + s.y * 2.15);
+  controls.update();
+}
+
+// Visual Timeline & Keyframe Operations
+function clonePose(tVal, easeVal) {
+  const t = {};
+  for (const a of ARMS) t[a] = pose.targets[a].clone();
+  return {
+    t: Number((tVal !== undefined ? tVal : playClock).toFixed(2)),
+    ease: easeVal || $('kf-ease').value || 'smooth',
+    pitch: pose.pitch, yaw: pose.yaw,
+    bigClosed: pose.bigClosed, smallClosed: pose.smallClosed,
+    targets: t, palms: { ...pose.palms }
+  };
+}
+function sortKeyframes(keepObj = null) {
+  keyframes.sort((a, b) => a.t - b.t);
+  if (keepObj) activeKf = keyframes.indexOf(keepObj);
+}
+function getLoopEnd() {
+  return keyframes.length >= 2 ? Math.max(0.2, keyframes[keyframes.length - 1].t) : timelineLen;
+}
+function updatePlayheadUI() {
+  const pct = THREE.MathUtils.clamp((playClock / timelineLen) * 100, 0, 100);
+  $('tl-playhead').style.left = pct + '%';
+  const fNum = Math.round(playClock * 24) + 1;
+  $('timecode').textContent = `${playClock.toFixed(2)}s / ${timelineLen.toFixed(1)}s · F${fNum}`;
+  if (activeKf >= 0 && keyframes[activeKf]) {
+    const k = keyframes[activeKf];
+    $('active-kf-tag').textContent = `K${activeKf + 1} · ${k.t.toFixed(2)}s${k.ease === 'hit' ? ' ⚡' : ''}`;
+    $('kf-ease').value = k.ease;
+  } else {
+    $('active-kf-tag').textContent = `插值中 · ${playClock.toFixed(2)}s`;
+  }
+}
+function renderRuler() {
+  const ruler = $('tl-ruler');
+  let html = '';
+  const stepMinor = timelineLen <= 4 ? 0.1 : 0.2;
+  const stepMajor = timelineLen <= 4 ? 0.5 : 1.0;
+  const count = Math.round(timelineLen / stepMinor);
+  for (let i = 0; i <= count; i++) {
+    const sec = Number((i * stepMinor).toFixed(2));
+    const pct = (sec / timelineLen) * 100;
+    const isMaj = Math.abs(sec % stepMajor) < 1e-4 || Math.abs((sec % stepMajor) - stepMajor) < 1e-4;
+    html += `<div class="tl-tick ${isMaj ? 'maj' : ''}" style="left:${pct}%;">${isMaj ? `<span>${sec.toFixed(1)}s</span>` : ''}</div>`;
+  }
+  ruler.innerHTML = html;
+}
+function renderTimeline() {
+  renderRuler();
+  const loopPct = THREE.MathUtils.clamp((getLoopEnd() / timelineLen) * 100, 0, 100);
+  $('tl-loop-span').style.width = loopPct + '%';
+
+  // Render transition segment bars
+  let segHtml = '';
+  for (let i = 0; i < keyframes.length - 1; i++) {
+    const a = keyframes[i], b = keyframes[i + 1];
+    const l = (a.t / timelineLen) * 100;
+    const w = Math.max(0.4, ((b.t - a.t) / timelineLen) * 100);
+    segHtml += `<div class="tl-seg ${b.ease === 'hit' ? 'hit' : ''}" style="left:${l}%;width:${w}%;"></div>`;
+  }
+  $('tl-segs').innerHTML = segHtml;
+
+  // Render draggable keyframe diamonds
+  $('tl-keys').innerHTML = keyframes.map((k, i) => {
+    const l = (k.t / timelineLen) * 100;
+    return `<div class="kf-node ${i === activeKf ? 'on' : ''} ${k.ease === 'hit' ? 'hit' : ''}" data-ki="${i}" style="left:${l}%;" title="K${i + 1} @ ${k.t.toFixed(2)}s (左右拖动调时间)">
+      <div class="kf-dia"></div>
+      <div class="kf-lbl">K${i + 1}</div>
+    </div>`;
+  }).join('');
+  updatePlayheadUI();
+}
+function loadKf(idx) {
+  if (idx < 0 || idx >= keyframes.length) return;
+  activeKf = idx;
+  const k = keyframes[idx];
+  playClock = k.t;
+  pose.pitch = k.pitch; pose.yaw = k.yaw;
+  pose.bigClosed = k.bigClosed; pose.smallClosed = k.smallClosed;
+  for (const a of ARMS) { pose.targets[a].copy(k.targets[a]); pose.palms[a] = k.palms[a]; }
+  syncUI(); applyPose(); renderTimeline();
+}
+function setPlaying(v) {
+  isPlaying = v && keyframes.length >= 2;
+  $('play-btn').textContent = isPlaying ? '❚❚' : '▶';
+  if (isPlaying && playClock >= getLoopEnd() - 0.01) playClock = 0;
+}
+function sampleTimeline(tSec, syncHighlight = false) {
+  if (!keyframes.length) return;
+  playClock = THREE.MathUtils.clamp(tSec, 0, timelineLen);
+  if (keyframes.length === 1 || playClock <= keyframes[0].t) {
+    const k0 = keyframes[0];
+    pose.pitch = k0.pitch; pose.yaw = k0.yaw;
+    pose.bigClosed = k0.bigClosed; pose.smallClosed = k0.smallClosed;
+    for (const a of ARMS) { pose.targets[a].copy(k0.targets[a]); pose.palms[a] = k0.palms[a]; }
+  } else if (playClock >= keyframes[keyframes.length - 1].t) {
+    const kn = keyframes[keyframes.length - 1];
+    pose.pitch = kn.pitch; pose.yaw = kn.yaw;
+    pose.bigClosed = kn.bigClosed; pose.smallClosed = kn.smallClosed;
+    for (const a of ARMS) { pose.targets[a].copy(kn.targets[a]); pose.palms[a] = kn.palms[a]; }
+  } else {
+    let i = 0;
+    while (i < keyframes.length - 2 && playClock > keyframes[i + 1].t) i++;
+    const a = keyframes[i], b = keyframes[i + 1];
+    const span = Math.max(0.01, b.t - a.t);
+    let k = THREE.MathUtils.clamp((playClock - a.t) / span, 0, 1);
+    k = b.ease === 'hit' ? k * k * k : k * k * (3 - 2 * k);
+
+    pose.pitch = Math.round(THREE.MathUtils.lerp(a.pitch, b.pitch, k));
+    pose.yaw   = Math.round(THREE.MathUtils.lerp(a.yaw,   b.yaw,   k));
+    pose.bigClosed   = k < 0.5 ? a.bigClosed   : b.bigClosed;
+    pose.smallClosed = k < 0.5 ? a.smallClosed : b.smallClosed;
+    for (const name of ARMS) {
+      pose.targets[name].lerpVectors(a.targets[name], b.targets[name], k);
+      pose.palms[name] = k < 0.5 ? a.palms[name] : b.palms[name];
+    }
+  }
+  if (syncHighlight) {
+    const near = keyframes.findIndex(kf => Math.abs(kf.t - playClock) < 0.03);
+    if (near !== activeKf) {
+      activeKf = near;
+      document.querySelectorAll('#tl-keys .kf-node').forEach(n => n.classList.toggle('on', parseInt(n.dataset.ki, 10) === activeKf));
+    }
+  }
+  syncUI();
+  applyPose();
+  updatePlayheadUI();
+}
+
+// Export structured Prompt + JSON for AI
+function buildExportPayload() {
+  const skillName = ($('skill-name-in').value || '自定义新技能').trim();
+  const list = keyframes.length ? keyframes : [clonePose(0)];
+  const frames = list.map((k, idx) => {
+    const fObj = {
+      keyframe: idx + 1,
+      time_sec: Number(k.t.toFixed(2)),
+      frame_24fps: Math.round(k.t * 24) + 1,
+      ease: k.ease,
+      body: { pitch_deg: k.pitch, yaw_deg: k.yaw },
+      eyes: { big_closed: k.bigClosed, small_closed: k.smallClosed },
+      hands: {}
+    };
+    for (const name of ARMS) {
+      const rc = worldToRing(k.targets[name]);
+      fObj.hands[name] = {
+        label: ARM_META[name].label,
+        palm: k.palms[name],
+        ring_az_deg: Math.round(rc.az),
+        ring_r_studs: Number(rc.r.toFixed(1)),
+        lift_above_ring_studs: Number(rc.lift.toFixed(1)),
+        blender_xyz: [Number(rc.bx.toFixed(3)), Number(rc.by.toFixed(3)), Number(rc.bz.toFixed(3))]
+      };
+    }
+    return fObj;
+  });
+  const jsonObj = {
+    boss: 'EyeTree',
+    skill_name: skillName,
+    fps: 24,
+    total_duration_sec: Number((list.length ? list[list.length - 1].t : 0).toFixed(2)),
+    keyframes: frames
+  };
+  return `请根据我用实时 3D 摆姿工具排好的关键帧数据，在 build_rig_anim.py 中新增技能「${skillName}」，补齐过渡曲线、预警红圈并重新导出网页预览：\n\n\`\`\`json\n${JSON.stringify(jsonObj, null, 2)}\n\`\`\``;
+}
+
+// 3D Raycast Dragging (Sphere free drag + 3-Axis locked drag)
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let dragMode = null;     // null | 'free' | 'x' | 'y' | 'z'
+let dragArm = null;
+const dragPlane = new THREE.Plane();
+const dragStartPoint = new THREE.Vector3();
+const dragStartTarget = new THREE.Vector3();
+const hitPt = new THREE.Vector3();
+
+function setNDC(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+  pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+}
+
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (!showGizmos || e.button !== 0) return;
+  setNDC(e);
+
+  // 1. Check 3-Axis arrows on selected hand first
+  const aHits = raycaster.intersectObjects(axisPickables, false);
+  if (aHits.length) {
+    setPlaying(false);
+    dragMode = aHits[0].object.userData.axis;
+    dragArm = selectedArm;
+    dragStartTarget.copy(pose.targets[dragArm]);
+    const axisVec = dragMode === 'x' ? new THREE.Vector3(1,0,0) : (dragMode === 'y' ? new THREE.Vector3(0,1,0) : new THREE.Vector3(0,0,1));
+    const camDir = camera.getWorldDirection(new THREE.Vector3());
+    const planeN = new THREE.Vector3().crossVectors(axisVec, new THREE.Vector3().crossVectors(camDir, axisVec)).normalize();
+    dragPlane.setFromNormalAndCoplanarPoint(planeN, dragStartTarget);
+    if (raycaster.ray.intersectPlane(dragPlane, hitPt)) dragStartPoint.copy(hitPt);
+    controls.enabled = false;
+    renderer.domElement.setPointerCapture(e.pointerId);
+    return;
+  }
+
+  // 2. Check the 4 Hand Spheres
+  const sHits = raycaster.intersectObjects(pickables, false);
+  if (sHits.length) {
+    setPlaying(false);
+    dragArm = sHits[0].object.userData.arm;
+    selectedArm = dragArm;
+    syncUI();
+    dragMode = 'free';
+    dragStartTarget.copy(pose.targets[dragArm]);
+    const camDir = camera.getWorldDirection(new THREE.Vector3()).negate();
+    dragPlane.setFromNormalAndCoplanarPoint(camDir, dragStartTarget);
+    if (raycaster.ray.intersectPlane(dragPlane, hitPt)) dragStartPoint.copy(hitPt);
+    controls.enabled = false;
+    renderer.domElement.setPointerCapture(e.pointerId);
+  }
+});
+
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!dragMode || !dragArm) return;
+  setNDC(e);
+  if (!raycaster.ray.intersectPlane(dragPlane, hitPt)) return;
+  const delta = hitPt.clone().sub(dragStartPoint);
+  const next = dragStartTarget.clone();
+  if (dragMode === 'x') next.x += delta.x;
+  else if (dragMode === 'y') next.y += delta.y;
+  else if (dragMode === 'z') next.z += delta.z;
+  else next.add(delta);
+  // Clamp reasonable workspace bounds
+  next.x = THREE.MathUtils.clamp(next.x, -1.35, 1.35);
+  next.y = THREE.MathUtils.clamp(next.y, -0.75, 1.35);
+  next.z = THREE.MathUtils.clamp(next.z, -1.35, 1.35);
+  pose.targets[dragArm].copy(next);
+  applyPose();
+});
+
+function endDrag(e) {
+  if (!dragMode) return;
+  dragMode = null; dragArm = null; controls.enabled = true;
+  try { renderer.domElement.releasePointerCapture(e.pointerId); } catch (_) {}
+}
+renderer.domElement.addEventListener('pointerup', endDrag);
+renderer.domElement.addEventListener('pointercancel', endDrag);
+
+// Load model.glb & fx.json
+Promise.all([
+  fetch('./fx.json').then(r => r.ok ? r.json() : null).catch(() => null),
+  new Promise((ok, bad) => new GLTFLoader().load('./model.glb', ok, undefined, bad)),
+]).then(([fx, gltf]) => {
+  if (fx) FX = fx;
+  model = gltf.scene;
+  model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+  scene.add(model);
+  model.updateMatrixWorld(true);
+
+  arena1 = model.getObjectByName('Arena1');
+  arena2 = model.getObjectByName('Arena2');
+  if (arena2) arena2.visible = false;
+  model.traverse(o => { if (/^(Gift|Rocket|Pad)_\d+$/.test(o.name)) props1.push(o); });
+
+  const box = new THREE.Box3().setFromObject(model);
+  modelSize = box.getSize(new THREE.Vector3());
+  modelCenter = box.getCenter(new THREE.Vector3());
+
+  const ground = new THREE.Mesh(
+    new THREE.CircleGeometry(modelSize.y * 2.4, 64),
+    new THREE.MeshStandardMaterial({ color: 0x1a1d26, roughness: 0.95 })
+  );
+  ground.rotation.x = -Math.PI / 2; ground.position.y = box.min.y; ground.receiveShadow = true;
+  scene.add(ground);
+  const grid = new THREE.GridHelper(modelSize.y * 4.4, 24, 0x3b4052, 0x242834);
+  grid.position.y = box.min.y + 0.001; scene.add(grid);
+
+  skeleton = new THREE.SkeletonHelper(model); skeleton.visible = false; scene.add(skeleton);
+
+  // Locate Body, Arm chains, Eyelids at rest bind pose
+  bodyBone = model.getObjectByName('Body');
+  bodyRestQ.copy(bodyBone.quaternion);
+
+  model.traverse(o => {
+    if (o.isBone && (o.name.startsWith('LidU_') || o.name.startsWith('LidD_'))) {
+      lidRig.push({ bone: o, restQ: o.quaternion.clone(), big: o.name.includes('Big'), isUpper: o.name.startsWith('LidU_') });
+    }
+  });
+
+  for (const name of ARMS) {
+    const bones = [1, 2, 3, 4, 5].map(i => model.getObjectByName(`${name}_${i}`));
+    const hand = model.getObjectByName(`${name}_Hand`);
+    const restLen = [2, 3, 4, 5].reduce((s, i) => s + model.getObjectByName(`${name}_${i}`).position.y, 0) + hand.position.y;
+    const shoulderLocal = bones[0].position.clone();
+
+    // Extract exact palm local normal at rest (rest palm faces +Z in Three.js)
+    const handWorldQ = hand.getWorldQuaternion(new THREE.Quaternion());
+    const palmLocal = FWD.clone().applyQuaternion(handWorldQ.clone().invert());
+    palmLocal.addScaledVector(UP, -palmLocal.dot(UP)).normalize();
+
+    // Create glowing draggable target sphere + halo + ring marker
+    const meta = ARM_META[name];
+    const handle = new THREE.Mesh(
+      new THREE.SphereGeometry(0.052, 20, 16),
+      new THREE.MeshStandardMaterial({ color: meta.color, emissive: meta.color, emissiveIntensity: 0.55, roughness: 0.25, transparent: true, opacity: 0.92 })
+    );
+    handle.userData = { arm: name };
+    handle.renderOrder = 15;
+    const ringHalo = new THREE.Mesh(
+      new THREE.RingGeometry(0.068, 0.084, 32),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthTest: false })
+    );
+    ringHalo.renderOrder = 16;
+    handle.add(ringHalo);
+    gizmoGroup.add(handle);
+    pickables.push(handle);
+
+    const ringMarker = new THREE.Group();
+    const ringFill = new THREE.Mesh(
+      new THREE.CircleGeometry(0.145, 36),
+      new THREE.MeshBasicMaterial({ color: 0xff3b30, side: THREE.DoubleSide, transparent: true, opacity: 0.24, depthWrite: false })
+    );
+    const ringEdge = new THREE.Mesh(
+      new THREE.RingGeometry(0.12, 0.162, 36),
+      new THREE.MeshBasicMaterial({ color: 0xff453a, side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false })
+    );
+    ringFill.rotation.x = ringEdge.rotation.x = -Math.PI / 2;
+    ringFill.renderOrder = ringEdge.renderOrder = 12;
+    ringMarker.add(ringFill, ringEdge);
+    ringMarker.visible = false;
+    gizmoGroup.add(ringMarker);
+
+    armRig[name] = { bones, hand, restLen, shoulderLocal, palmLocal, handle, ringHalo, ringMarker, stretch: 1 };
+    pose.targets[name] = new THREE.Vector3();
+  }
+
+  // Initialize with a ready-to-play 5-keyframe visual timeline (待机 → 举高 → ⚡猛砸 → 压地停顿 → 回待机)
+  setCam('default');
+  keyframes = [];
+  setPresetPose('idle');  keyframes.push(clonePose(0.00, 'smooth'));
+  setPresetPose('raise'); keyframes.push(clonePose(0.80, 'smooth'));
+  setPresetPose('slam');  keyframes.push(clonePose(1.15, 'hit'));
+  setPresetPose('slam');  keyframes.push(clonePose(1.75, 'smooth'));
+  setPresetPose('idle');  keyframes.push(clonePose(2.50, 'smooth'));
+  loadKf(0);
+
+  $('loading').classList.add('hide');
+});
+
+// UI Wiring
+document.querySelectorAll('[data-pose]').forEach(b => b.onclick = () => { setPlaying(false); setPresetPose(b.dataset.pose); });
+document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => setCam(b.dataset.cam));
+$('btn-arena').onclick = () => {
+  showArena = !showArena;
+  if (arena1) arena1.visible = showArena;
+  props1.forEach(p => p.visible = showArena);
+  $('btn-arena').textContent = showArena ? '场地 开' : '场地 关';
+  $('btn-arena').classList.toggle('on', showArena);
+  applyPose();
+};
+$('btn-bones').onclick = () => {
+  if (!skeleton) return;
+  skeleton.visible = !skeleton.visible;
+  $('btn-bones').classList.toggle('on', skeleton.visible);
+};
+$('btn-gizmo').onclick = () => {
+  showGizmos = !showGizmos;
+  gizmoGroup.visible = showGizmos;
+  $('btn-gizmo').textContent = showGizmos ? '控球 开' : '控球 关';
+  $('btn-gizmo').classList.toggle('on', showGizmos);
+};
+
+document.querySelectorAll('#arm-btns .arm-btn').forEach(b => {
+  b.onclick = () => { selectedArm = b.dataset.arm; syncUI(); applyPose(); };
+});
+document.querySelectorAll('#palm-btns .btn').forEach(b => {
+  b.onclick = () => { setPlaying(false); pose.palms[selectedArm] = b.dataset.palm; syncUI(); applyPose(); };
+});
+$('btn-snap-ring').onclick = () => {
+  setPlaying(false);
+  const rc = worldToRing(pose.targets[selectedArm]);
+  const r = THREE.MathUtils.clamp(rc.r, 44, 60);
+  pose.targets[selectedArm].copy(ringToWorld(rc.az, r, 3));
+  pose.palms[selectedArm] = 'down';
+  syncUI(); applyPose();
+};
+$('btn-mirror').onclick = () => {
+  setPlaying(false);
+  const other = MIRROR_OF[selectedArm];
+  const src = pose.targets[selectedArm];
+  pose.targets[other].set(-src.x, src.y, src.z);
+  pose.palms[other] = pose.palms[selectedArm];
+  applyPose();
+};
+
+$('sl-pitch').oninput = e => { setPlaying(false); pose.pitch = parseFloat(e.target.value); $('val-pitch').textContent = pose.pitch + '°'; applyPose(); };
+$('sl-yaw').oninput   = e => { setPlaying(false); pose.yaw   = parseFloat(e.target.value); $('val-yaw').textContent   = pose.yaw + '°';   applyPose(); };
+$('btn-big-lids').onclick   = () => { setPlaying(false); pose.bigClosed   = !pose.bigClosed;   syncUI(); applyPose(); };
+$('btn-small-lids').onclick = () => { setPlaying(false); pose.smallClosed = !pose.smallClosed; syncUI(); applyPose(); };
+
+// Timeline Track Scrubbing & Keyframe Diamond Dragging
+const tlOuter = $('tl-track-outer');
+const tlInner = $('tl-inner');
+let tlDragMode = null; // null | 'scrub' | 'key'
+let tlDragKf = null;
+
+function clientXToTime(clientX) {
+  const r = tlInner.getBoundingClientRect();
+  const frac = THREE.MathUtils.clamp((clientX - r.left) / Math.max(1, r.width), 0, 1);
+  return Number((frac * timelineLen).toFixed(2));
+}
+tlOuter.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  setPlaying(false);
+  const node = e.target.closest('.kf-node');
+  if (node) {
+    const idx = parseInt(node.dataset.ki, 10);
+    tlDragMode = 'key';
+    tlDragKf = keyframes[idx];
+    loadKf(idx);
+  } else {
+    tlDragMode = 'scrub';
+    sampleTimeline(clientXToTime(e.clientX), true);
+  }
+  tlOuter.setPointerCapture(e.pointerId);
+});
+tlOuter.addEventListener('pointermove', e => {
+  if (!tlDragMode) return;
+  const rawT = clientXToTime(e.clientX);
+  if (tlDragMode === 'scrub') {
+    sampleTimeline(rawT, true);
+  } else if (tlDragMode === 'key' && tlDragKf) {
+    // Snap dragged keyframe to 0.05s increments
+    tlDragKf.t = Number((Math.round(rawT * 20) / 20).toFixed(2));
+    sortKeyframes(tlDragKf);
+    playClock = tlDragKf.t;
+    renderTimeline();
+  }
+});
+function endTlDrag(e) {
+  if (!tlDragMode) return;
+  tlDragMode = null; tlDragKf = null;
+  try { tlOuter.releasePointerCapture(e.pointerId); } catch (_) {}
+}
+tlOuter.addEventListener('pointerup', endTlDrag);
+tlOuter.addEventListener('pointercancel', endTlDrag);
+
+$('kf-ease').onchange = () => {
+  if (activeKf >= 0 && activeKf < keyframes.length) {
+    keyframes[activeKf].ease = $('kf-ease').value;
+    renderTimeline();
+  }
+};
+$('tl-len-sel').onchange = () => {
+  timelineLen = parseFloat($('tl-len-sel').value);
+  keyframes.forEach(k => { if (k.t > timelineLen) k.t = timelineLen; });
+  playClock = Math.min(playClock, timelineLen);
+  renderTimeline();
+};
+$('btn-prev-f').onclick = () => { setPlaying(false); sampleTimeline(Math.max(0, playClock - 1 / 24), true); };
+$('btn-next-f').onclick = () => { setPlaying(false); sampleTimeline(Math.min(timelineLen, playClock + 1 / 24), true); };
+
+addEventListener('keydown', e => {
+  if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!isPlaying); }
+  else if (e.code === 'ArrowLeft')  { e.preventDefault(); setPlaying(false); sampleTimeline(Math.max(0, playClock - 1 / 24), true); }
+  else if (e.code === 'ArrowRight') { e.preventDefault(); setPlaying(false); sampleTimeline(Math.min(timelineLen, playClock + 1 / 24), true); }
+});
+
+$('play-btn').onclick = () => setPlaying(!isPlaying);
+$('btn-add-kf').onclick = () => {
+  setPlaying(false);
+  // If playhead is already sitting on an existing keyframe, append +0.5s after last keyframe
+  const onExisting = keyframes.some(k => Math.abs(k.t - playClock) < 0.04);
+  let targetT = playClock;
+  if (onExisting) {
+    const lastT = keyframes.length ? keyframes[keyframes.length - 1].t : 0;
+    targetT = Number((lastT + 0.5).toFixed(2));
+    if (targetT > timelineLen) {
+      timelineLen = Math.ceil(targetT);
+      if (![2,3,4,6].includes(timelineLen)) {
+        const opt = document.createElement('option');
+        opt.value = String(timelineLen); opt.textContent = `总长 ${timelineLen}s`;
+        $('tl-len-sel').appendChild(opt);
+      }
+      $('tl-len-sel').value = String(timelineLen);
+    }
+  }
+  const nk = clonePose(targetT, $('kf-ease').value);
+  keyframes.push(nk);
+  sortKeyframes(nk);
+  playClock = nk.t;
+  renderTimeline();
+};
+$('btn-upd-kf').onclick = () => {
+  setPlaying(false);
+  if (activeKf >= 0 && activeKf < keyframes.length) {
+    const oldT = keyframes[activeKf].t;
+    keyframes[activeKf] = clonePose(oldT, $('kf-ease').value);
+    renderTimeline();
+  } else {
+    $('btn-add-kf').click();
+  }
+};
+$('btn-del-kf').onclick = () => {
+  setPlaying(false);
+  if (keyframes.length > 1 && activeKf >= 0) {
+    keyframes.splice(activeKf, 1);
+    activeKf = Math.min(activeKf, keyframes.length - 1);
+    loadKf(activeKf);
+  }
+};
+
+// Export Modal
+$('btn-export').onclick = () => {
+  setPlaying(false);
+  $('export-text').value = buildExportPayload();
+  $('export-modal').classList.add('open');
+};
+$('skill-name-in').oninput = () => { $('export-text').value = buildExportPayload(); };
+$('btn-close-modal').onclick = () => $('export-modal').classList.remove('open');
+$('export-modal').onclick = e => { if (e.target === $('export-modal')) $('export-modal').classList.remove('open'); };
+$('btn-copy-ai').onclick = () => {
+  const txt = $('export-text').value;
+  const done = () => {
+    $('btn-copy-ai').textContent = '已复制，直接发给 AI ✓';
+    setTimeout(() => $('btn-copy-ai').textContent = '一键复制给 AI', 1800);
+  };
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(txt).then(done).catch(() => {
+      $('export-text').select(); document.execCommand('copy'); done();
+    });
+  } else {
+    $('export-text').select(); document.execCommand('copy'); done();
+  }
+};
+$('btn-dl-json').onclick = () => {
+  const blob = new Blob([$('export-text').value], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (($('skill-name-in').value || 'boss_skill').trim()) + '_keyframes.txt';
+  a.click();
+};
+
+// Render loop
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  if (isPlaying) {
+    const loopEnd = getLoopEnd();
+    playClock = (playClock + dt) % Math.max(0.2, loopEnd);
+    sampleTimeline(playClock, true);
+  }
+  for (const name of ARMS) {
+    if (armRig[name]) armRig[name].ringHalo.lookAt(camera.position);
+  }
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

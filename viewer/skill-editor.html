@@ -1,0 +1,2821 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动画编辑器 — AI 协同 3D 创作工具</title>
+<link rel="icon" type="image/png" href="../assets/img/app_icon.png">
+<style>
+  :root {
+    --bg: #111319;
+    --panel: #181b23;
+    --panel2: #212531;
+    --border: #2b303f;
+    --border2: #3c4358;
+    --text: #eef1f7;
+    --dim: #8c93a6;
+    --gold: #ffd60a;
+    --blue: #2f8cff;
+    --red: #ff453a;
+    --orange: #ff9f0a;
+    --purple: #bf5af2;
+    --green: #30d158;
+    --teal: #38bdf8;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font: 12.5px/1.35 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+
+  /* Universal Desktop DCC Docking Grid */
+  #app {
+    display: grid;
+    grid-template-rows: 42px 1fr 252px;
+    grid-template-columns: 204px 1fr 248px;
+    grid-template-areas:
+      "topbar topbar topbar"
+      "left   view   right"
+      "tl     tl     tl";
+    width: 100vw; height: 100vh;
+  }
+
+  /* Top Toolbar */
+  #topbar {
+    grid-area: topbar; display: flex; align-items: center; gap: 7px;
+    padding: 0 10px; background: #14171f; border-bottom: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13.5px;
+    padding-right: 9px; border-right: 1px solid var(--border); white-space: nowrap;
+  }
+  .brand-dot {
+    width: 11px; height: 11px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff 0 22%, #38bdf8 26% 65%, #1d4ed8 100%);
+    box-shadow: 0 0 8px rgba(56,189,248,0.65);
+  }
+  #skill-name {
+    width: 112px; padding: 4px 8px; border-radius: 6px;
+    border: 1px solid var(--border2); background: #0e1016; color: #fff;
+    font: 600 12px inherit; user-select: text;
+  }
+  #skill-name:focus { outline: none; border-color: var(--blue); }
+  .tb-g { display: flex; align-items: center; gap: 5px; flex: none; }
+  .tb-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; flex: none; }
+  .tb-sp { flex: 1; }
+
+  .btn {
+    padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border2);
+    background: var(--panel2); color: var(--text); font: 600 11.5px inherit;
+    cursor: pointer; white-space: nowrap; transition: background .12s, border-color .12s;
+  }
+  .btn:hover:not(:disabled) { background: #2c3142; border-color: #535d7a; }
+  .btn:disabled { opacity: 0.36; cursor: default; }
+  .btn.on { border-color: var(--gold); color: var(--gold); background: rgba(255,214,10,0.13); }
+  .btn.blue { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.gold { background: var(--gold); border-color: var(--gold); color: #000; font-weight: 700; }
+  .btn.red { color: #ff8a80; border-color: rgba(255,69,58,0.42); background: rgba(255,69,58,0.08); }
+  .btn.green { background: rgba(48,209,88,0.18); border-color: rgba(48,209,88,0.68); color: #bbf7d0; }
+  .btn.teal { background: rgba(56,189,248,0.15); border-color: rgba(56,189,248,0.58); color: #bae6fd; }
+  .btn.purple { background: rgba(191,90,242,0.18); border-color: rgba(191,90,242,0.65); color: #e9c4ff; }
+  .btn.orange { background: linear-gradient(135deg, #f5792a, #ea580c); border-color: #fb923c; color: #fff; font-weight: 700; }
+  .btn.orange:hover:not(:disabled) { background: linear-gradient(135deg, #fb923c, #f5792a); border-color: #fed7aa; }
+  .sel {
+    padding: 4px 7px; border-radius: 6px; border: 1px solid var(--border2);
+    background: #12151d; color: var(--text); font: 600 11.5px inherit; cursor: pointer;
+  }
+  .ai-led {
+    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--green); margin-right: 4px; box-shadow: 0 0 6px var(--green);
+  }
+
+  /* Left & Right Docks */
+  #left-dock, #right-dock {
+    background: var(--panel); overflow-y: auto; scrollbar-width: thin;
+    display: flex; flex-direction: column;
+  }
+  #left-dock { grid-area: left; border-right: 1px solid var(--border); }
+  #right-dock { grid-area: right; border-left: 1px solid var(--border); }
+  .sec { padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  .sec:last-child { border-bottom: 0; }
+  .sec-hd {
+    font-size: 11px; font-weight: 700; color: var(--dim); letter-spacing: 0.03em;
+    margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .g3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+
+  .joint-btn {
+    display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px;
+    border: 1px solid var(--border2); background: var(--panel2); color: var(--text);
+    font: 600 11.5px inherit; cursor: pointer;
+  }
+  .joint-btn:hover { background: #2c3142; }
+  .joint-btn.on { border-color: #fff; background: #31384b; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+  .sl-row { display: flex; flex-direction: column; gap: 3px; margin-bottom: 7px; }
+  .sl-row:last-child { margin-bottom: 0; }
+  .sl-hd { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); }
+  .sl-hd b { color: var(--text); font-family: Consolas, monospace; }
+  input[type="range"] { width: 100%; accent-color: var(--gold); margin: 0; cursor: pointer; }
+
+  .xyz-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+  .xyz-cell {
+    display: flex; flex-direction: column; gap: 2px; background: #12151e;
+    border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px;
+  }
+  .xyz-cell label { font: 700 10px/1 Consolas, monospace; }
+  .xyz-cell input {
+    width: 100%; border: 0; background: transparent; color: #fff;
+    font: 600 12px Consolas, monospace; outline: none; user-select: text;
+  }
+  .stage-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .stag {
+    padding: 3px 6px; border-radius: 5px; border: 1px solid var(--border2);
+    background: var(--panel2); color: var(--dim); font-size: 10.5px; font-weight: 600; cursor: pointer;
+  }
+  .stag.on { border-color: var(--gold); color: var(--gold); background: rgba(255,214,10,0.12); }
+
+  /* Center 3D Viewport */
+  #viewport {
+    grid-area: view; position: relative; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #222736 0%, #11131b 72%, #0a0b10 100%);
+  }
+  #viewport.drag-over { outline: 2px dashed var(--gold); outline-offset: -6px; }
+  #viewport canvas { display: block; width: 100%; height: 100%; }
+  .vp-hud-tl {
+    position: absolute; left: 10px; top: 10px; z-index: 8; pointer-events: none;
+    display: flex; gap: 6px; align-items: center;
+  }
+  .vp-pill {
+    padding: 4px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;
+    background: rgba(18, 20, 28, 0.82); border: 1px solid rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.82);
+  }
+  .vp-pill b { color: var(--gold); }
+  .vp-state-badges {
+    position: absolute; right: 10px; top: 10px; z-index: 8; pointer-events: none;
+    display: flex; gap: 6px;
+  }
+  .fx-badge {
+    padding: 4px 9px; border-radius: 6px; font-size: 11px; font-weight: 700;
+    opacity: 0.22; transition: opacity .1s, transform .1s; border: 1px solid transparent;
+  }
+  .fx-badge.warn { background: rgba(255,69,58,0.2); border-color: var(--red); color: #ff8a80; }
+  .fx-badge.hit  { background: rgba(255,159,10,0.22); border-color: var(--orange); color: #ffd60a; }
+  .fx-badge.shk  { background: rgba(191,90,242,0.22); border-color: var(--purple); color: #e2b3ff; }
+  .fx-badge.live { opacity: 1; transform: scale(1.04); }
+
+  /* Auto-Rig Floating Wizard */
+  #rig-wizard {
+    position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 16;
+    display: none; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 9px;
+    background: rgba(18, 22, 32, 0.95); border: 1.5px solid var(--green);
+    box-shadow: 0 12px 36px rgba(0,0,0,0.75); white-space: nowrap;
+  }
+  #rig-wizard.open { display: flex; }
+  #rig-hint {
+    position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 15;
+    display: none; padding: 5px 14px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+    background: rgba(18,22,32,0.92); border: 1px solid rgba(56,189,248,0.5); color: #bae6fd;
+    pointer-events: none; white-space: nowrap;
+  }
+  #rig-hint.open { display: block; }
+
+  /* Bottom Per-Joint Multi-Track Timeline */
+  #timeline-dock {
+    grid-area: tl; background: #141720; border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  #tl-toolbar {
+    height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 10px;
+    background: #181c26; border-bottom: 1px solid var(--border); flex: none;
+  }
+  #play-btn {
+    width: 26px; height: 24px; border-radius: 5px; border: 0;
+    background: var(--gold); color: #000; font: 700 12px/1 system-ui; cursor: pointer;
+  }
+  .step-btn {
+    width: 22px; height: 24px; border-radius: 5px; border: 1px solid var(--border2);
+    background: var(--panel2); color: var(--text); font: 700 12px/1 system-ui; cursor: pointer;
+  }
+  #timecode {
+    font-family: Consolas, monospace; font-size: 11.5px; font-weight: 700;
+    color: var(--gold); background: #0e1016; border: 1px solid var(--border2);
+    border-radius: 5px; padding: 2px 8px; font-variant-numeric: tabular-nums;
+  }
+
+  /* Scrollable Synchronized Multi-Track Area */
+  #tl-scroll {
+    flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin;
+    display: grid; grid-template-columns: 156px 1fr; align-content: start;
+    position: relative; background: #101218;
+  }
+  #tl-hdr-col {
+    background: #171a23; border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+  }
+  .th-ruler {
+    position: sticky; top: 0; z-index: 12; height: 22px;
+    background: #1a1e29; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 8px; font-size: 10px; color: var(--dim); font-weight: 700;
+  }
+  .th-row {
+    height: 26px; border-bottom: 1px solid rgba(255,255,255,0.055);
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    padding: 0 6px 0 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .th-row:hover { background: rgba(255,255,255,0.04); }
+  .th-row.sel { background: rgba(47,140,255,0.14); }
+  .th-row.muted { opacity: 0.42; }
+  .th-name { display: flex; align-items: center; gap: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .th-acts { display: flex; align-items: center; gap: 3px; flex: none; }
+  .th-ic {
+    width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--border2);
+    background: var(--panel2); color: var(--text); font: 700 11px/1 system-ui;
+    cursor: pointer; display: grid; place-items: center; padding: 0;
+  }
+  .th-ic:hover { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .th-ic.mute-on { background: rgba(255,69,58,0.25); border-color: var(--red); color: #ff8a80; }
+  .th-div {
+    height: 18px; background: #13161e; border-bottom: 1px solid var(--border);
+    padding: 0 8px; display: flex; align-items: center; white-space: nowrap; overflow: hidden;
+    font-size: 10px; font-weight: 700; color: var(--dim); letter-spacing: 0.05em;
+  }
+
+  #tl-lanes-wrap {
+    position: relative; padding: 0 26px 0 16px; cursor: ew-resize; touch-action: none;
+  }
+  #tl-lanes { position: relative; width: 100%; display: flex; flex-direction: column; }
+  #tl-ruler {
+    position: sticky; top: 0; z-index: 12; height: 22px;
+    background: #151822; border-bottom: 1px solid var(--border); pointer-events: none;
+  }
+  .tick { position: absolute; bottom: 0; width: 1px; height: 5px; background: rgba(255,255,255,0.2); }
+  .tick.maj { height: 9px; background: rgba(255,255,255,0.48); }
+  .tick span { position: absolute; bottom: 8px; left: 3px; font: 9.5px/1 Consolas, monospace; color: rgba(255,255,255,0.55); }
+
+  .lane { height: 26px; position: relative; border-bottom: 1px solid rgba(255,255,255,0.05); }
+  .lane.sel { background: rgba(47,140,255,0.08); }
+  .lane.muted { opacity: 0.35; }
+  .lane-div { height: 18px; background: rgba(0,0,0,0.22); border-bottom: 1px solid var(--border); }
+
+  .p-seg {
+    position: absolute; top: 50%; height: 3px; transform: translateY(-50%);
+    border-radius: 2px; opacity: 0.55; pointer-events: none;
+  }
+  .p-seg.hit { height: 4px; opacity: 0.92; background: linear-gradient(90deg, #ff9f0a, #ff453a) !important; }
+  .kf-node {
+    position: absolute; top: 50%; transform: translate(-50%, -50%);
+    width: 18px; height: 24px; display: grid; place-items: center; cursor: grab; z-index: 5;
+  }
+  .kf-dia {
+    width: 10px; height: 10px; transform: rotate(45deg);
+    border: 1.5px solid #0e1017; border-radius: 2px;
+  }
+  .kf-node.hit .kf-dia { background: var(--red) !important; }
+  .kf-node.on .kf-dia {
+    background: var(--gold) !important; border-color: #fff;
+    transform: rotate(45deg) scale(1.26); box-shadow: 0 0 8px rgba(255,214,10,0.85);
+  }
+
+  .ev-clip {
+    position: absolute; top: 3px; bottom: 3px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700; color: #fff; overflow: hidden;
+    cursor: grab; z-index: 4; border: 1px solid rgba(255,255,255,0.22);
+    padding: 0 7px; white-space: nowrap;
+  }
+  .ev-clip.warn { background: repeating-linear-gradient(-45deg, rgba(255,69,58,0.68), rgba(255,69,58,0.68) 6px, rgba(185,28,28,0.8) 6px, rgba(185,28,28,0.8) 12px); }
+  .ev-clip.hit  { background: linear-gradient(90deg, rgba(255,159,10,0.86), rgba(255,69,58,0.9)); }
+  .ev-clip.shk  { background: linear-gradient(90deg, rgba(191,90,242,0.75), rgba(126,87,194,0.82)); }
+  .ev-clip.on   { border: 1.5px solid var(--gold); z-index: 6; }
+  .ev-h { position: absolute; top: 0; bottom: 0; width: 6px; cursor: col-resize; }
+  .ev-h.l { left: 0; } .ev-h.r { right: 0; }
+
+  #tl-loop-span {
+    position: absolute; top: 22px; bottom: 0; left: 0;
+    border-right: 1px dashed rgba(255,255,255,0.22); pointer-events: none;
+  }
+  #tl-playhead {
+    position: absolute; top: 0; bottom: 0; left: 0%; width: 2px;
+    background: var(--gold); transform: translateX(-1px);
+    pointer-events: none; z-index: 15; box-shadow: 0 0 8px rgba(255,214,10,0.7);
+  }
+  #tl-playhead::before {
+    content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    width: 10px; height: 9px; background: var(--gold);
+    clip-path: polygon(0 0, 100% 0, 100% 48%, 50% 100%, 0 48%);
+  }
+
+  /* Modals (Export / AI Co-Work / Mocap) */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 70; display: none;
+    align-items: center; justify-content: center; padding: 18px;
+    background: rgba(0,0,0,0.78); backdrop-filter: blur(8px);
+  }
+  .modal-bg.open { display: flex; }
+  .modal-card {
+    width: min(820px, 95vw); max-height: 88vh; display: flex; flex-direction: column; gap: 10px;
+    background: #181b24; border: 1px solid var(--border2); border-radius: 12px; padding: 16px;
+    box-shadow: 0 24px 70px rgba(0,0,0,0.85); overflow: hidden;
+  }
+  .modal-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .modal-ft { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .code-area {
+    width: 100%; resize: none; background: #0c0e14; color: #dbeafe;
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+    font: 12px/1.5 Consolas, monospace; user-select: text;
+  }
+
+  /* Mocap Modal Layout & PiP */
+  .mc-body { display: grid; grid-template-columns: 1.35fr 264px; gap: 12px; min-height: 0; }
+  .mc-left { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .mc-stage {
+    position: relative; width: 100%; aspect-ratio: 16/9; border-radius: 8px; overflow: hidden;
+    background: #0b0d13; border: 1px dashed var(--border2);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .mc-stage.has-vid { border-style: solid; }
+  .mc-stage video, .mc-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .mc-stage canvas { pointer-events: none; z-index: 3; }
+  .mc-drop-hint { z-index: 2; text-align: center; padding: 14px; color: var(--dim); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .mc-stage.has-vid .mc-drop-hint { display: none; }
+  .mc-trim { display: grid; grid-template-columns: auto 1fr auto 1fr auto; gap: 8px; align-items: center; background: #12151d; border: 1px solid var(--border); border-radius: 7px; padding: 6px 9px; font-size: 11px; color: var(--dim); }
+  .mc-right { background: #13161f; border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 9px; }
+  .mc-prog-track { width: 100%; height: 6px; border-radius: 99px; background: #0d0f15; overflow: hidden; border: 1px solid var(--border); }
+  #mc-prog-fill { width: 0%; height: 100%; background: linear-gradient(90deg, var(--blue), var(--gold)); transition: width .12s; }
+
+  #cam-pip {
+    position: absolute; right: 12px; bottom: 12px; z-index: 14; width: 240px;
+    background: rgba(18,20,28,0.92); border: 1px solid var(--purple); border-radius: 9px;
+    overflow: hidden; display: none; flex-direction: column; box-shadow: 0 12px 36px rgba(0,0,0,0.7);
+  }
+  #cam-pip.open { display: flex; }
+  .pip-view { position: relative; width: 100%; aspect-ratio: 16/10; background: #000; }
+  .pip-view video, .pip-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  .pip-bar { display: flex; gap: 6px; padding: 6px; }
+
+  #loading {
+    position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; background: #11131a; transition: opacity .25s;
+  }
+  #loading.hide { opacity: 0; pointer-events: none; }
+  .spin { width: 32px; height: 32px; border-radius: 50%; border: 3px solid #2b3040; border-top-color: var(--gold); animation: sp .8s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  #toast {
+    position: fixed; right: 16px; bottom: 264px; z-index: 95;
+    padding: 7px 13px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    background: rgba(24,28,38,0.96); border: 1px solid var(--green); color: #d1fae5;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.55); opacity: 0; transform: translateY(8px);
+    pointer-events: none; transition: opacity .2s, transform .2s;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+
+  @media (max-height: 700px) {
+    #app { grid-template-rows: 38px 1fr 208px; grid-template-columns: 186px 1fr 228px; }
+    .sec { padding: 7px 8px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" } }
+</script>
+</head>
+<body>
+<div id="loading"><div class="spin"></div><div id="load-msg" style="color:var(--dim);">正在启动 动画编辑器...</div></div>
+<script>
+if (location.protocol === 'file:') {
+  document.getElementById('load-msg').innerHTML =
+    '<b style="color:#ffd60a;font-size:15px;">请直接双击「动画编辑器.exe」打开</b><br><span style="font-size:12px;color:#8f96a8;">独立原生客户端运行，无需浏览器</span>';
+}
+</script>
+
+<div id="app">
+  <!-- TOP TOOLBAR -->
+  <header id="topbar">
+    <div class="brand"><span class="brand-dot"></span>动画编辑器</div>
+    <input id="skill-name" type="text" value="技能演示" placeholder="动画名称">
+    <div class="tb-sep"></div>
+    <div class="tb-g">
+      <button class="btn teal" id="btn-import-model" title="支持 FBX / GLB / GLTF / OBJ，也可直接拖进3D视口">📦 导入模型</button>
+      <select id="model-sel" class="sel" title="切换内置模型">
+        <option value="humanoid">内置：通用人形角色</option>
+        <option value="eyetree" selected>内置：眼球树 Boss</option>
+      </select>
+      <button class="btn green" id="btn-autorig" title="为静态白模一键生成骨骼并自动蒙皮">🦴 一键绑骨</button>
+      <input type="file" id="model-in" accept=".fbx,.glb,.gltf,.obj" style="display:none;">
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-g">
+      <button class="btn" id="btn-undo" disabled title="撤回 (Ctrl+Z)">↶ 撤回</button>
+      <button class="btn" id="btn-redo" disabled title="重做 (Ctrl+Y)">↷ 重做</button>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-g">
+      <button class="btn purple" id="btn-mocap">📹 视频动捕</button>
+      <button class="btn green" id="btn-ai-cowork"><span class="ai-led"></span>AI 协同</button>
+    </div>
+    <div class="tb-sp"></div>
+    <div class="tb-g">
+      <button class="btn" id="btn-open-proj" title="打开工程 (Ctrl+O)">打开</button>
+      <button class="btn" id="btn-save-proj" title="保存工程 (Ctrl+S)">保存</button>
+      <input type="file" id="file-in" accept=".json" style="display:none;">
+      <div class="tb-sep"></div>
+      <button class="btn teal" id="btn-export-glb" title="烘焙 24fps 骨骼动画导出 .glb">💾 导出GLB</button>
+      <button class="btn gold" id="btn-export">📋 导出AI</button>
+    </div>
+  </header>
+
+  <!-- LEFT DOCK: UNIVERSAL POSES & JOINT CONTROLS -->
+  <aside id="left-dock">
+    <div class="sec">
+      <div class="sec-hd"><span>通用快捷姿势</span><span>单步可撤回</span></div>
+      <div class="g2">
+        <button class="btn" data-pose="idle">默认待机</button>
+        <button class="btn" data-pose="raise">举高蓄力</button>
+        <button class="btn" data-pose="slam">重击下砸</button>
+        <button class="btn" data-pose="sweep">横扫挥击</button>
+        <button class="btn" data-pose="roar">张臂展开</button>
+        <button class="btn" data-pose="guard">防御收缩</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-hd"><span>关节控制器</span><span>拖彩球</span></div>
+      <div class="g2" id="joint-btns"></div>
+      <div class="g2" style="margin-top:6px;">
+        <button class="btn" id="btn-snap-ground">贴近地面</button>
+        <button class="btn" id="btn-mirror">左右镜像</button>
+      </div>
+    </div>
+
+    <div class="sec" id="palm-sec" style="display:none;">
+      <div class="sec-hd"><span>手掌朝向（眼球树）</span></div>
+      <div class="g2" id="palm-btns">
+        <button class="btn on" data-palm="front">朝前</button>
+        <button class="btn" data-palm="down">拍地</button>
+        <button class="btn" data-palm="sweep">立掌</button>
+        <button class="btn" data-palm="in">朝内</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-hd"><span>视口与环境</span></div>
+      <div class="g3" style="margin-bottom:5px;">
+        <button class="btn" data-cam="default">斜角</button>
+        <button class="btn" data-cam="front">正面</button>
+        <button class="btn" data-cam="top">俯视</button>
+      </div>
+      <div class="g3">
+        <button class="btn on" id="btn-grid">网格</button>
+        <button class="btn" id="btn-bones">骨骼</button>
+        <button class="btn on" id="btn-gizmo">控球</button>
+      </div>
+      <button class="btn on" id="btn-arena" style="width:100%;margin-top:5px;">环形参考场地 开</button>
+    </div>
+  </aside>
+
+  <!-- CENTER 3D VIEWPORT -->
+  <main id="viewport">
+    <div class="vp-hud-tl" id="vp-hud-tl">
+      <span class="vp-pill">拖入 <b>FBX / GLB / OBJ</b></span>
+      <span class="vp-pill">单关节轨道独立打帧</span>
+      <span class="vp-pill"><b>Ctrl+Z</b> 撤回 · <b>AI 协同</b></span>
+    </div>
+    <div id="rig-wizard">
+      <b style="color:var(--green);font-size:12px;">🦴 绑骨</b>
+      <button class="btn on" data-rigtpl="humanoid">🧍 人形</button>
+      <button class="btn" data-rigtpl="fourarm">🐙 四臂</button>
+      <button class="btn" data-rigtpl="creature">🐾 双翼</button>
+      <button class="btn on" id="btn-pin-mirror">镜像 开</button>
+      <button class="btn orange" id="btn-blender-rig" title="调用本机 Blender 原生热扩散蒙皮（Automatic Weights + 体素迁移兜底）">🟠 Blender 蒙皮</button>
+      <button class="btn" id="btn-commit-rig" title="纯前端毫秒级距离权重蒙皮（无需 Blender）">⚡ 极速蒙皮</button>
+      <button class="btn" id="btn-cancel-rig">取消</button>
+    </div>
+    <div id="rig-hint">拖动发光关节点对齐模型，点「🟠 Blender 蒙皮」(热扩散精准权重) 或「⚡ 极速蒙皮」即可开始 K 帧</div>
+    <div class="vp-state-badges">
+      <span class="fx-badge warn" id="bdg-warn">🔴 预警红圈</span>
+      <span class="fx-badge hit"  id="bdg-hit">💥 命中判定</span>
+      <span class="fx-badge shk"  id="bdg-shk">📷 震屏</span>
+    </div>
+    <div id="cam-pip">
+      <div class="pip-view">
+        <video id="pip-vid" autoplay playsinline muted></video>
+        <canvas id="pip-cvs"></canvas>
+      </div>
+      <div class="pip-bar">
+        <button class="btn red" id="btn-pip-rec" style="flex:1;padding:4px 7px;">🔴 录 3 秒</button>
+        <button class="btn" id="btn-pip-stop" style="padding:4px 7px;">关闭</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- RIGHT DOCK: UNIVERSAL INSPECTOR -->
+  <aside id="right-dock">
+    <div class="sec">
+      <div class="sec-hd"><span>选中关节坐标</span><span id="sel-joint-lbl" style="color:var(--gold);">—</span></div>
+      <div class="xyz-grid">
+        <div class="xyz-cell"><label style="color:#ff6961;">X</label><input id="in-x" type="number" step="0.02"></div>
+        <div class="xyz-cell"><label style="color:#30d158;">Y</label><input id="in-y" type="number" step="0.02"></div>
+        <div class="xyz-cell"><label style="color:#38bdf8;">Z</label><input id="in-z" type="number" step="0.02"></div>
+      </div>
+      <div class="g2" style="margin-top:6px;">
+        <button class="btn" id="btn-key-sel">+ 仅给此关节打帧</button>
+        <button class="btn" id="btn-reset-joint">复位此关节</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-hd"><span>躯干整体姿态</span></div>
+      <div class="sl-row">
+        <div class="sl-hd"><span>前倾 / 后仰</span><b id="val-pitch">0°</b></div>
+        <input type="range" id="sl-pitch" min="-30" max="40" step="1" value="0">
+      </div>
+      <div class="sl-row">
+        <div class="sl-hd"><span>左右转身</span><b id="val-yaw">0°</b></div>
+        <input type="range" id="sl-yaw" min="-120" max="120" step="1" value="0">
+      </div>
+      <div class="sl-row">
+        <div class="sl-hd"><span>上下起伏 Y</span><b id="val-yoff">0.00m</b></div>
+        <input type="range" id="sl-yoff" min="-0.35" max="0.45" step="0.01" value="0">
+      </div>
+      <div class="g2" id="eyes-row" style="margin-top:6px;display:none;">
+        <button class="btn" id="btn-big-lids">大眼 睁</button>
+        <button class="btn" id="btn-small-lids">小眼 睁</button>
+      </div>
+    </div>
+
+    <!-- Context Inspector: Selected Track Keyframe -->
+    <div class="sec" id="insp-kf">
+      <div class="sec-hd"><span id="insp-kf-hd">选中关键帧</span><button class="btn red" id="btn-del-kf" style="padding:2px 7px;font-size:10.5px;">删帧</button></div>
+      <div style="font-size:11px;color:var(--dim);margin-bottom:6px;" id="insp-kf-meta">点击下方任意轨道的菱形选中</div>
+      <div class="sl-row">
+        <div class="sl-hd"><span>阶段标记</span></div>
+        <div class="stage-tags" id="stage-tags">
+          <button class="stag" data-st="起手">起手</button>
+          <button class="stag" data-st="蓄力">蓄力</button>
+          <button class="stag" data-st="重击">重击</button>
+          <button class="stag" data-st="横扫">横扫</button>
+          <button class="stag" data-st="停顿">停顿</button>
+          <button class="stag" data-st="回收">回收</button>
+        </div>
+      </div>
+      <div class="sl-row" style="margin-top:7px;">
+        <div class="sl-hd"><span>缓动曲线</span></div>
+        <select id="kf-ease" class="sel" style="width:100%;">
+          <option value="smooth">平滑过渡 (EaseInOut)</option>
+          <option value="hit">⚡ 猛砸加速 (EaseIn³)</option>
+          <option value="linear">匀速线性 (Linear)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Context Inspector: Selected Skill Event Clip -->
+    <div class="sec" id="insp-ev" style="display:none;">
+      <div class="sec-hd"><span id="insp-ev-title">事件片段</span><button class="btn red" id="btn-del-ev" style="padding:2px 7px;font-size:10.5px;">删除</button></div>
+      <div class="sl-row">
+        <div class="sl-hd"><span>开始时间</span><b id="val-ev-s">0.50s</b></div>
+        <input type="range" id="sl-ev-s" min="0" max="3" step="0.05" value="0.5">
+      </div>
+      <div class="sl-row">
+        <div class="sl-hd"><span>结束时间</span><b id="val-ev-e">1.15s</b></div>
+        <input type="range" id="sl-ev-e" min="0" max="3" step="0.05" value="1.15">
+      </div>
+      <div class="sl-row" id="ev-rad-row">
+        <div class="sl-hd"><span>范围半径（格）</span><b id="val-ev-r">12 格</b></div>
+        <input type="range" id="sl-ev-r" min="6" max="24" step="1" value="12">
+      </div>
+      <div class="sl-row">
+        <div class="sl-hd"><span>事件备注 / 音效</span></div>
+        <input type="text" id="ev-note" style="width:100%;padding:4px 7px;border-radius:6px;border:1px solid var(--border2);background:#0f1117;color:#fff;font:11.5px inherit;user-select:text;">
+      </div>
+    </div>
+  </aside>
+
+  <!-- BOTTOM PER-JOINT MULTI-TRACK TIMELINE -->
+  <section id="timeline-dock">
+    <div id="tl-toolbar">
+      <button id="play-btn" title="播放 / 暂停 (空格)">▶</button>
+      <button class="step-btn" id="btn-prev-f" title="上一帧 (←)">‹</button>
+      <button class="step-btn" id="btn-next-f" title="下一帧 (→)">›</button>
+      <span id="timecode">0.00s / 3.0s · F1</span>
+      <div class="tb-sep"></div>
+      <button class="btn blue" id="btn-key-cur" title="仅给当前选中关节轨道打关键帧">+ 单轨打帧</button>
+      <button class="btn" id="btn-key-all" title="给所有关节轨道同时打关键帧 (快捷键 K)">+ 全部打帧 (K)</button>
+      <div class="tb-sp"></div>
+      <span style="font-size:11px;color:var(--dim);">每条轨道独立控制 1 个关节 · 点左侧 + 单独打帧 · 👁 静音轨道</span>
+      <select id="tl-len-sel" class="sel">
+        <option value="2">总长 2s</option>
+        <option value="3" selected>总长 3s</option>
+        <option value="5">总长 5s</option>
+        <option value="10">总长 10s</option>
+      </select>
+    </div>
+
+    <div id="tl-scroll">
+      <div id="tl-hdr-col"></div>
+      <div id="tl-lanes-wrap">
+        <div id="tl-lanes">
+          <div id="tl-loop-span"></div>
+          <div id="tl-ruler"></div>
+          <div id="tl-track-rows"></div>
+          <div id="tl-playhead"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- AI CO-CREATION MODAL -->
+<div class="modal-bg" id="ai-modal">
+  <div class="modal-card">
+    <div class="modal-hd">
+      <b style="font-size:15px;"><span class="ai-led"></span>策划 + AI 协同办公接口（全功能实时开放）</b>
+      <button class="btn" id="btn-close-ai">关闭</button>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#121621;border:1px solid #263859;border-radius:8px;padding:9px 12px;">
+      <div style="font-size:12px;">
+        <b style="color:var(--green);">本地实时操控 API：</b>
+        <code id="ai-url-lbl" style="color:#93c5fd;user-select:text;">http://127.0.0.1:18799</code>
+        <span style="color:var(--dim);margin-left:8px;">GET /api/state · GET /api/docs · POST /api/exec</span>
+      </div>
+      <button class="btn gold" id="btn-copy-ai-guide">📋 复制 AI 接入说明书</button>
+    </div>
+    <div style="font-size:12px;color:var(--dim);">
+      本地 Agent（Antigravity / Claude Code / Cursor）可直接通过 HTTP 实时操控软件；网页聊天 AI 也可把生成的 JSON 指令粘在下方直接执行（全部支持 <b>Ctrl+Z 撤回</b>）：
+    </div>
+    <textarea class="code-area" id="ai-cmd-in" style="height:210px;" placeholder='例如：粘贴 AI 生成的指令或批处理 JSON：
+{
+  "batch": [
+    { "cmd": "set_keyframe", "track": "L_Hand", "time": 0.6, "pos": [-0.5, 0.55, 0.3], "label": "举高" },
+    { "cmd": "set_keyframe", "track": "L_Hand", "time": 1.0, "pos": [-0.35, -0.1, 0.55], "ease": "hit", "label": "砸地" },
+    { "cmd": "add_event", "type": "warn", "start": 0.3, "end": 1.0, "radius": 14, "note": "左手预警" }
+  ]
+}'></textarea>
+    <div class="modal-ft">
+      <span id="ai-exec-res" style="font-size:11.5px;color:#93c5fd;">就绪：AI 每一步操作都会进入撤回栈，不满意随时 Ctrl+Z</span>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" id="btn-ai-fill-demo">填入示例指令</button>
+        <button class="btn green" id="btn-ai-run">⚡ 立即执行指令</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EXPORT AI SPEC MODAL -->
+<div class="modal-bg" id="export-modal">
+  <div class="modal-card">
+    <div class="modal-hd">
+      <b style="font-size:15px;">导出完整多轨动画数据给 AI</b>
+      <button class="btn" id="btn-close-export">关闭</button>
+    </div>
+    <textarea class="code-area" id="export-text" style="min-height:320px;" readonly></textarea>
+    <div class="modal-ft">
+      <span style="font-size:12px;color:var(--dim);">含每条单关节轨道关键帧、事件时间轴与 24fps 帧号</span>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" id="btn-dl-txt">保存为文档</button>
+        <button class="btn gold" id="btn-copy-ai">一键复制给 AI</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- VIDEO MOCAP MODAL -->
+<div class="modal-bg" id="mocap-modal">
+  <div class="modal-card" style="width:min(880px,95vw);">
+    <div class="modal-hd">
+      <b style="font-size:15px;">📹 视频 / 摄像头转 3D 骨骼动画（离线写入单关节轨道）</b>
+      <button class="btn" id="btn-close-mc">关闭</button>
+    </div>
+    <div class="mc-body">
+      <div class="mc-left">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn blue" id="btn-pick-vid">📁 导入视频 (MP4/WebM/MOV)</button>
+          <button class="btn green" id="btn-demo-vid">🐙 示例：眼球树AI视频</button>
+          <button class="btn purple" id="btn-start-cam">📷 摄像头实时动捕</button>
+          <input type="file" id="vid-in" accept="video/*" style="display:none;">
+        </div>
+        <div class="mc-stage" id="mc-stage">
+          <video id="mc-vid" playsinline muted crossorigin="anonymous"></video>
+          <canvas id="mc-cvs"></canvas>
+          <div class="mc-drop-hint">
+            <div style="font-size:26px;">🎬</div>
+            <b style="color:var(--text);">拖入真人动作视频 / Boss AI 视频，或点上方导入</b>
+            <span style="font-size:11px;">自动解析并拆分写入每条关节轨道，解析后支持单轨精修与 Ctrl+Z 撤回</span>
+          </div>
+        </div>
+        <div class="mc-trim" id="mc-trim" style="opacity:0.45;pointer-events:none;">
+          <span>起 <b id="mc-s-lbl" style="color:#fff;">0.0s</b></span>
+          <input type="range" id="mc-s" min="0" max="5" step="0.1" value="0">
+          <span>止 <b id="mc-e-lbl" style="color:#fff;">3.0s</b></span>
+          <input type="range" id="mc-e" min="0.5" max="5" step="0.1" value="3">
+          <button class="btn" id="btn-mc-play" style="padding:3px 8px;">▶ 试看</button>
+        </div>
+      </div>
+      <div class="mc-right">
+        <div class="sec-hd" style="margin:0;"><span>识别引擎与重定向</span></div>
+        <div class="sl-row">
+          <div class="sl-hd"><span>识别模式</span></div>
+          <select id="mc-engine" class="sel" style="width:100%;">
+            <option value="mediapipe" selected>🧍 真人视频动捕（MediaPipe 3D）</option>
+            <option value="eyetree-cv">🐙 眼球树 AI 视频直转（四手+6眼）</option>
+          </select>
+        </div>
+        <div class="sl-row" id="mc-lower-row">
+          <div class="sl-hd"><span>多臂怪下臂联动</span></div>
+          <select id="mc-lower-mode" class="sel" style="width:100%;">
+            <option value="follow" selected>延迟跟随（章鱼感）</option>
+            <option value="sync">四臂齐动（大招感）</option>
+            <option value="guard">保持警戒（仅上臂）</option>
+          </select>
+        </div>
+        <div class="sl-row">
+          <div class="sl-hd"><span>动作夸张倍率</span><b id="mc-amp-lbl">1.30×</b></div>
+          <input type="range" id="mc-amp" min="0.8" max="2.0" step="0.05" value="1.3">
+        </div>
+        <div class="sl-row">
+          <div class="sl-hd"><span>采样帧数</span></div>
+          <select id="mc-samples" class="sel" style="width:100%;">
+            <option value="7">精简 7 帧</option>
+            <option value="12" selected>标准 12 帧</option>
+            <option value="19">流畅 19 帧（长视频）</option>
+          </select>
+        </div>
+        <div class="g2">
+          <button class="btn on" id="btn-mc-mirror">镜像 开</button>
+          <button class="btn on" id="btn-mc-autofx">自动红圈 开</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-ft">
+      <div style="flex:1;display:flex;flex-direction:column;gap:4px;">
+        <span id="mc-status" style="font-size:11.5px;color:var(--dim);">等待导入视频或开启摄像头</span>
+        <div class="mc-prog-track"><div id="mc-prog-fill"></div></div>
+      </div>
+      <button class="btn gold" id="btn-mc-run" disabled style="padding:7px 15px;">⚡ 解析写入各关节轨道</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import {
+  RIG_TEMPLATES, computeTemplatePins, buildAutoRigAndSkin, bindTemplateToLoadedRig,
+  discoverExistingRig, solveUniversalIK, exportAnimatedGLB, createBuiltInHumanoid
+} from './universal-rig.js';
+import {
+  calibrateEyeTreeVideo, trackEyeTreeVideoFrame, drawEyeTreeTrackerOverlay
+} from './boss-video-tracker.js';
+
+const $ = id => document.getElementById(id);
+const IS_NATIVE = !!(window.chrome && window.chrome.webview);
+const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1);
+
+const EYETREE_ARMS = ['Arm_L_Upper', 'Arm_R_Upper', 'Arm_L_Lower', 'Arm_R_Lower'];
+const EYETREE_META = {
+  Arm_L_Upper: { id: 'Arm_L_Upper', label: '左上手', color: 0xff453a, side: -1, upper: true,  mirror: 'Arm_R_Upper', role: 'L_Hand' },
+  Arm_R_Upper: { id: 'Arm_R_Upper', label: '右上手', color: 0xffd60a, side:  1, upper: true,  mirror: 'Arm_L_Upper', role: 'R_Hand' },
+  Arm_L_Lower: { id: 'Arm_L_Lower', label: '左下手', color: 0xbf5af2, side: -1, upper: false, mirror: 'Arm_R_Lower', role: 'L_Low'  },
+  Arm_R_Lower: { id: 'Arm_R_Lower', label: '右下手', color: 0x30d158, side:  1, upper: false, mirror: 'Arm_L_Lower', role: 'R_Low'  },
+};
+
+// Renderer & Studio Scene
+const vpEl = $('viewport');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+vpEl.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 120);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+
+scene.add(new THREE.HemisphereLight(0xf4f7ff, 0x3b3f4f, 1.85));
+const sun = new THREE.DirectionalLight(0xfffaf2, 2.25);
+sun.position.set(2.8, 4.4, 3.2); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, { left: -3.2, right: 3.2, top: 3.2, bottom: -3.2, near: 0.1, far: 14 });
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0x88b4ff, 0.75);
+rim.position.set(-3, 2.5, -2.5);
+scene.add(rim);
+
+function resize() {
+  const w = Math.max(100, vpEl.clientWidth), h = Math.max(100, vpEl.clientHeight);
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(vpEl); resize();
+
+// =========================================================================
+// CORE STATE (Per-Joint Multi-Track + Undo/Redo + Dual Model Engine)
+// =========================================================================
+let FX = { ring_z: -0.157, stud: 0.013227 };
+let groundY = -0.95, gridMesh, groundMesh;
+let eyeModel, eyeSkeleton, arena1, arena2, props1 = [];
+let eyeBodyBone, eyeBodyRestQ = new THREE.Quaternion(), eyeBodyRestPos = new THREE.Vector3();
+const armRig = {}, lidRig = [];
+let eyeCenter = new THREE.Vector3(), eyeSize = new THREE.Vector3(1, 1.9, 1);
+
+let rigMode = 'eyetree';      // 'eyetree' | 'universal'
+let currentModelName = '眼球树';
+let customRoot = null, customBox = null, customSkeleton = null, universalRig = null;
+let customRootRestY = 0;
+let modelCenter = new THREE.Vector3(), modelSize = new THREE.Vector3(1, 1.9, 1);
+
+// Live Pose State
+const pose = {
+  pitch: 0, yaw: 0, yOffset: 0,
+  bigClosed: false, smallClosed: false, bigEyeBlinks: {},
+  targets: {}, palms: {}
+};
+
+// Per-Joint Independent Tracks!
+// jointTracks[trackId] = [ { id, t, pos:[x,y,z]?, pitch?, yaw?, yOffset?, palm?, bigClosed?, smallClosed?, bigEyeBlinks?, ease, label } ]
+let timelineLen = 3.0;
+let jointTracks = {};
+let trackMuted = {};
+let events = [];              // { id, type:'warn'|'hit'|'shk', start, end, radius, note }
+let idSeq = 1;
+let selectedTrack = 'Arm_L_Upper';
+let selectedKf = null;        // { trackId, kfId }
+let selectedEvId = null;
+let isPlaying = false, playClock = 0;
+let showArena = true, showGizmos = true, showGrid = true;
+let aiServerUrl = 'http://127.0.0.1:18799';
+
+// 50-Step Undo / Redo History
+const MAX_HISTORY = 50;
+let undoStack = [], redoStack = [];
+
+// 3D Gizmos (Shared Axis Arrows + Model Handles + Auto-Rig Pins)
+const eyeGizmoGroup = new THREE.Group(); scene.add(eyeGizmoGroup);
+const uGizmoGroup = new THREE.Group(); scene.add(uGizmoGroup);
+const pinGroup = new THREE.Group(); scene.add(pinGroup);
+const axisGroup = new THREE.Group(); scene.add(axisGroup);
+const eyePickables = [], axisPickables = [];
+let uHandles = {}, uPickables = [];
+let pinMode = false, pinTpl = 'humanoid', pinMirror = true, pinPositions = {}, pinMeshes = {}, pinPickables = [], pinLines = null;
+
+function makeAxisArrow(axisName, dir, color) {
+  const g = new THREE.Group(), len = 0.19;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, len, 10), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.92 }));
+  shaft.position.y = len / 2;
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.023, 0.052, 12), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 }));
+  cone.position.y = len + 0.025;
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, len + 0.07, 8), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = (len + 0.04) / 2; hit.userData = { axis: axisName };
+  g.add(shaft, cone, hit); g.quaternion.setFromUnitVectors(UP, dir);
+  shaft.renderOrder = cone.renderOrder = 22;
+  axisPickables.push(hit);
+  return g;
+}
+axisGroup.add(
+  makeAxisArrow('x', new THREE.Vector3(1,0,0), 0xff453a),
+  makeAxisArrow('y', new THREE.Vector3(0,1,0), 0x30d158),
+  makeAxisArrow('z', new THREE.Vector3(0,0,1), 0x38bdf8)
+);
+
+// Toast & Helpers
+let toastTimer = 0;
+function showToast(msg) {
+  const el = $('toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
+}
+const T2B = v => [v.x, -v.z, v.y];
+const B2T = (x, y, z) => new THREE.Vector3(x, z, -y);
+function worldToRing(v) {
+  const [bx, by, bz] = T2B(v);
+  let az = Math.atan2(by, bx) * 180 / Math.PI; if (az < 0) az += 360;
+  return { az, r: Math.hypot(bx, by) / FX.stud, lift: (bz - FX.ring_z) / FX.stud, bx, by, bz };
+}
+function ringToWorld(azDeg, rStuds, liftStuds) {
+  const a = azDeg * Math.PI / 180, R = rStuds * FX.stud;
+  return B2T(R * Math.cos(a), R * Math.sin(a), FX.ring_z + liftStuds * FX.stud);
+}
+
+function getJointIds() {
+  return rigMode === 'eyetree' ? EYETREE_ARMS : (universalRig ? universalRig.effectors.map(e => e.id) : []);
+}
+function getJointMeta(id) {
+  if (id === '__body__') return { id: '__body__', label: '躯干/整体', color: 0x38bdf8, isBody: true };
+  if (rigMode === 'eyetree') return EYETREE_META[id] || null;
+  return universalRig?.effectors.find(e => e.id === id) || null;
+}
+function getAllJointTrackIds() {
+  return ['__body__', ...getJointIds()];
+}
+function getRestPos(id) {
+  if (rigMode === 'eyetree') {
+    const map = {
+      Arm_L_Upper: B2T(-0.56, -0.18,  0.16),
+      Arm_R_Upper: B2T( 0.56, -0.18,  0.16),
+      Arm_L_Lower: B2T(-0.58, -0.20, -0.01),
+      Arm_R_Lower: B2T( 0.58, -0.20, -0.01),
+    };
+    return (map[id] || new THREE.Vector3()).clone();
+  }
+  const ef = universalRig?.effectors.find(e => e.id === id);
+  return ef ? ef.restTarget.clone() : new THREE.Vector3();
+}
+
+// =========================================================================
+// 50-STEP UNDO / REDO ENGINE (Ctrl+Z / Ctrl+Y)
+// =========================================================================
+function captureSnapshot(desc = '') {
+  const tracksCopy = {};
+  for (const [k, arr] of Object.entries(jointTracks)) {
+    tracksCopy[k] = arr.map(kf => ({
+      ...kf,
+      pos: kf.pos ? [...kf.pos] : undefined,
+      bigEyeBlinks: kf.bigEyeBlinks ? { ...kf.bigEyeBlinks } : undefined
+    }));
+  }
+  const poseT = {};
+  for (const id of getJointIds()) if (pose.targets[id]) poseT[id] = pose.targets[id].toArray();
+  return {
+    desc, timelineLen, skillName: $('skill-name').value,
+    jointTracks: tracksCopy,
+    trackMuted: { ...trackMuted },
+    events: events.map(e => ({ ...e })),
+    pose: {
+      pitch: pose.pitch, yaw: pose.yaw, yOffset: pose.yOffset,
+      bigClosed: pose.bigClosed, smallClosed: pose.smallClosed,
+      bigEyeBlinks: { ...(pose.bigEyeBlinks || {}) },
+      targets: poseT, palms: { ...pose.palms }
+    }
+  };
+}
+function restoreSnapshot(snap) {
+  if (!snap) return;
+  setPlaying(false);
+  timelineLen = snap.timelineLen;
+  ensureLenOption(timelineLen);
+  $('skill-name').value = snap.skillName || '动画';
+  jointTracks = {};
+  for (const [k, arr] of Object.entries(snap.jointTracks)) {
+    jointTracks[k] = arr.map(kf => ({
+      ...kf,
+      pos: kf.pos ? [...kf.pos] : undefined,
+      bigEyeBlinks: kf.bigEyeBlinks ? { ...kf.bigEyeBlinks } : undefined
+    }));
+  }
+  trackMuted = { ...snap.trackMuted };
+  events = snap.events.map(e => ({ ...e }));
+  pose.pitch = snap.pose.pitch; pose.yaw = snap.pose.yaw; pose.yOffset = snap.pose.yOffset || 0;
+  pose.bigClosed = snap.pose.bigClosed; pose.smallClosed = snap.pose.smallClosed;
+  pose.bigEyeBlinks = { ...(snap.pose.bigEyeBlinks || {}) };
+  pose.palms = { ...snap.pose.palms };
+  for (const id of getJointIds()) {
+    if (snap.pose.targets[id]) pose.targets[id] = new THREE.Vector3(...snap.pose.targets[id]);
+  }
+  selectedKf = null; selectedEvId = null;
+  syncUI(); applyPose(); renderTimeline(); updateUndoUI();
+}
+function pushHistory(desc = '编辑') {
+  undoStack.push(captureSnapshot(desc));
+  if (undoStack.length > MAX_HISTORY) undoStack.shift();
+  redoStack = [];
+  updateUndoUI();
+}
+function doUndo() {
+  if (!undoStack.length) return false;
+  const prev = undoStack.pop();
+  redoStack.push(captureSnapshot(prev.desc));
+  restoreSnapshot(prev);
+  showToast(`↶ 已撤回：${prev.desc || '上一步'}`);
+  return true;
+}
+function doRedo() {
+  if (!redoStack.length) return false;
+  const next = redoStack.pop();
+  undoStack.push(captureSnapshot(next.desc));
+  restoreSnapshot(next);
+  showToast(`↷ 已重做：${next.desc || '下一步'}`);
+  return true;
+}
+function updateUndoUI() {
+  $('btn-undo').disabled = undoStack.length === 0;
+  $('btn-redo').disabled = redoStack.length === 0;
+}
+
+// =========================================================================
+// EYETREE RUBBER-HOSE IK + UNIVERSAL CCD IK
+// =========================================================================
+function solveEyeTreeArmIK(name) {
+  const ar = armRig[name];
+  if (!ar || !pose.targets[name]) return;
+  eyeBodyBone.updateWorldMatrix(true, false);
+  const P0 = ar.shoulderLocal.clone().applyMatrix4(eyeBodyBone.matrixWorld);
+  const P3 = pose.targets[name].clone();
+  const dist = P0.distanceTo(P3);
+  const meta = EYETREE_META[name];
+  const bodyWorldQ = eyeBodyBone.getWorldQuaternion(new THREE.Quaternion());
+  const outDir = new THREE.Vector3(meta.side * 0.9, meta.upper ? 0.12 : -0.15, 0.25).normalize().applyQuaternion(bodyWorldQ);
+  const P1 = P0.clone().addScaledVector(outDir, Math.max(0.18, dist * 0.42));
+
+  const ringY = FX.ring_z;
+  if (!meta.upper && P3.y > ringY - 0.04) {
+    const horiz = new THREE.Vector3(P3.x, 0, P3.z);
+    if (horiz.length() > 0.05) horiz.normalize();
+    P1.lerp(new THREE.Vector3(horiz.x * 30 * FX.stud, ringY + 8 * FX.stud, horiz.z * 30 * FX.stud), 0.72);
+  }
+  const pm = pose.palms[name] || 'front';
+  let approach = P3.clone().sub(P1).normalize();
+  if (pm === 'down') approach = new THREE.Vector3(P3.x, 0, P3.z).normalize().multiplyScalar(0.35).add(new THREE.Vector3(0, -0.94, 0)).normalize();
+  const P2 = P3.clone().addScaledVector(approach, -Math.max(0.10, dist * 0.28));
+
+  const curve = new THREE.CubicBezierCurve3(P0, P1, P2, P3);
+  const pts = [];
+  for (let i = 0; i <= 5; i++) pts.push(curve.getPoint(i / 5));
+
+  let refUp = new THREE.Vector3(0, 0, 1);
+  for (let i = 0; i < 5; i++) {
+    const bone = ar.bones[i];
+    const seg = pts[i + 1].clone().sub(pts[i]);
+    const yAxis = seg.clone().divideScalar(Math.max(0.015, seg.length()));
+    if (Math.abs(yAxis.dot(refUp)) > 0.96) refUp = new THREE.Vector3(1, 0, 0);
+    const xAxis = new THREE.Vector3().crossVectors(yAxis, refUp).normalize();
+    const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
+    refUp = zAxis;
+    const worldQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis));
+    bone.quaternion.copy(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(worldQ));
+    if (i === 0) bone.position.copy(ar.shoulderLocal); else bone.position.set(0, pts[i].distanceTo(pts[i - 1]), 0);
+    bone.updateWorldMatrix(false, false);
+  }
+  const handBone = ar.hand;
+  handBone.position.set(0, pts[5].distanceTo(pts[4]), 0);
+  let fingers = pts[5].clone().sub(pts[4]).normalize(), palm = new THREE.Vector3(0, 0, 1);
+  const radOut = new THREE.Vector3(P3.x, 0, P3.z);
+  if (radOut.length() > 0.01) radOut.normalize(); else radOut.set(0, 0, 1);
+  if (pm === 'down') { fingers.copy(radOut); palm.set(0, -1, 0); }
+  else if (pm === 'sweep') { fingers.copy(radOut); palm.set(-radOut.z * meta.side, 0, radOut.x * meta.side).normalize(); }
+  else if (pm === 'in') { fingers.set(0, 1, 0); palm.copy(radOut).negate(); }
+  palm.addScaledVector(fingers, -palm.dot(fingers));
+  if (palm.lengthSq() < 1e-4) palm.set(1, 0, 0);
+  palm.normalize();
+  const locM = new THREE.Matrix4().makeBasis(ar.palmLocal, UP, new THREE.Vector3().crossVectors(ar.palmLocal, UP).normalize());
+  const dstM = new THREE.Matrix4().makeBasis(palm, fingers, new THREE.Vector3().crossVectors(palm, fingers).normalize());
+  const handWorldQ = new THREE.Quaternion().setFromRotationMatrix(dstM.multiply(locM.invert()));
+  handBone.quaternion.copy(handBone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(handWorldQ));
+  handBone.updateWorldMatrix(false, true);
+  ar.handle.position.copy(P3);
+}
+
+function updateLiveSkillFX(t) {
+  const warnEv = events.find(e => e.type === 'warn' && t >= e.start && t <= e.end);
+  const hitEv  = events.find(e => e.type === 'hit'  && t >= e.start && t <= e.end);
+  const shkEv  = events.find(e => e.type === 'shk'  && t >= e.start && t <= e.end);
+  $('bdg-warn').classList.toggle('live', !!warnEv);
+  $('bdg-hit').classList.toggle('live', !!hitEv);
+  $('bdg-shk').classList.toggle('live', !!shkEv);
+
+  if (rigMode === 'eyetree') {
+    for (const name of EYETREE_ARMS) {
+      const ar = armRig[name]; if (!ar || !pose.targets[name]) continue;
+      const p = pose.targets[name], rc = worldToRing(p);
+      const onRing = rc.r >= 34 && rc.r <= 70 && rc.lift > -12 && rc.lift < 46;
+      const sw = showArena && onRing && (warnEv || (showGizmos && !isPlaying));
+      ar.ringMarker.visible = sw;
+      if (sw) {
+        ar.ringMarker.position.set(p.x, FX.ring_z + 0.012, p.z);
+        const rad = warnEv ? (warnEv.radius || 12) * FX.stud : 0.145;
+        const fp = warnEv ? THREE.MathUtils.clamp((t - warnEv.start) / Math.max(0.05, warnEv.end - warnEv.start), 0.15, 1) : 0.4;
+        ar.ringEdge.scale.setScalar(rad / 0.145); ar.ringFill.scale.setScalar((rad / 0.145) * fp);
+      }
+      const sh = showArena && onRing && !!hitEv;
+      ar.shockRing.visible = sh;
+      if (sh) {
+        const pr = THREE.MathUtils.clamp((t - hitEv.start) / Math.max(0.05, hitEv.end - hitEv.start), 0, 1);
+        ar.shockRing.position.set(p.x, FX.ring_z + 0.018, p.z);
+        ar.shockRing.scale.setScalar((((hitEv.radius || 12) * FX.stud) * (0.65 + pr * 1.15)) / 0.16);
+        ar.shockRing.material.opacity = 1 - pr * 0.85;
+      }
+    }
+  } else if (armRig.Arm_L_Upper) {
+    for (const name of EYETREE_ARMS) { if (armRig[name]) { armRig[name].ringMarker.visible = false; armRig[name].shockRing.visible = false; } }
+    const m0 = armRig.Arm_L_Upper;
+    m0.ringMarker.visible = !!warnEv;
+    if (warnEv) {
+      m0.ringMarker.position.set(0, groundY + 0.015, 0.38);
+      const rad = (warnEv.radius || 12) * 0.035;
+      const fp = THREE.MathUtils.clamp((t - warnEv.start) / Math.max(0.05, warnEv.end - warnEv.start), 0.15, 1);
+      m0.ringEdge.scale.setScalar(rad / 0.145); m0.ringFill.scale.setScalar((rad / 0.145) * fp);
+    }
+    m0.shockRing.visible = !!hitEv;
+    if (hitEv) {
+      const pr = THREE.MathUtils.clamp((t - hitEv.start) / Math.max(0.05, hitEv.end - hitEv.start), 0, 1);
+      m0.shockRing.position.set(0, groundY + 0.02, 0.38);
+      m0.shockRing.scale.setScalar((0.8 + pr * 2.1) * ((hitEv.radius || 12) / 12));
+      m0.shockRing.material.opacity = 1 - pr * 0.85;
+    }
+  }
+  return !!shkEv;
+}
+
+function applyPose() {
+  if (pinMode) { axisGroup.visible = false; return; }
+  if (rigMode === 'universal') {
+    if (!universalRig || !customRoot) return;
+    customRoot.position.y = customRootRestY + (pose.yOffset || 0);
+    solveUniversalIK(universalRig, pose.targets, pose.pitch, pose.yaw);
+    for (const ef of universalRig.effectors) {
+      if (uHandles[ef.id] && pose.targets[ef.id]) uHandles[ef.id].handle.position.copy(pose.targets[ef.id]);
+    }
+  } else {
+    if (!eyeBodyBone) return;
+    eyeBodyBone.position.set(eyeBodyRestPos.x, eyeBodyRestPos.y + (pose.yOffset || 0), eyeBodyRestPos.z);
+    const tiltQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(pose.pitch), THREE.MathUtils.degToRad(pose.yaw), 0, 'YXZ'));
+    eyeBodyBone.quaternion.copy(eyeBodyRestQ).multiply(tiltQ);
+    eyeBodyBone.updateWorldMatrix(true, false);
+    for (const l of lidRig) {
+      let amt = 0;
+      if (l.big) amt = (pose.bigEyeBlinks && l.eyeId && pose.bigEyeBlinks[l.eyeId] !== undefined) ? pose.bigEyeBlinks[l.eyeId] : (pose.bigClosed ? 1 : 0);
+      else amt = pose.smallClosed ? 1 : 0;
+      l.bone.quaternion.copy(l.restQ).multiply(new THREE.Quaternion().setFromAxisAngle(UP, THREE.MathUtils.degToRad(amt * (l.isUpper ? -90 : 90))));
+    }
+    for (const name of EYETREE_ARMS) solveEyeTreeArmIK(name);
+  }
+
+  const selTgt = selectedTrack !== '__body__' ? pose.targets[selectedTrack] : null;
+  if (selTgt) {
+    axisGroup.position.copy(selTgt);
+    axisGroup.visible = showGizmos;
+    $('sel-joint-lbl').textContent = getJointMeta(selectedTrack)?.label || selectedTrack;
+    if (document.activeElement !== $('in-x')) $('in-x').value = selTgt.x.toFixed(2);
+    if (document.activeElement !== $('in-y')) $('in-y').value = selTgt.y.toFixed(2);
+    if (document.activeElement !== $('in-z')) $('in-z').value = selTgt.z.toFixed(2);
+  } else {
+    axisGroup.visible = false;
+    $('sel-joint-lbl').textContent = '躯干/整体';
+  }
+  updateLiveSkillFX(playClock);
+}
+
+// =========================================================================
+// PER-JOINT MULTI-TRACK TIMELINE ENGINE (1 Track = 1 Joint!)
+// =========================================================================
+function ensureLenOption(sec) {
+  const s = String(sec);
+  if (![...$('tl-len-sel').options].some(o => o.value === s)) {
+    const o = document.createElement('option'); o.value = s; o.textContent = `总长 ${sec}s`; $('tl-len-sel').appendChild(o);
+  }
+  $('tl-len-sel').value = s;
+}
+function initEmptyTracks() {
+  jointTracks = {}; trackMuted = {};
+  for (const tid of getAllJointTrackIds()) { jointTracks[tid] = []; trackMuted[tid] = false; }
+}
+function sortTrack(tid) {
+  if (jointTracks[tid]) jointTracks[tid].sort((a, b) => a.t - b.t);
+}
+function getLoopEnd() {
+  let mx = 0.5;
+  for (const arr of Object.values(jointTracks)) { if (arr.length) mx = Math.max(mx, arr[arr.length - 1].t); }
+  for (const e of events) mx = Math.max(mx, e.end);
+  return mx;
+}
+function easeFn(k, mode) {
+  if (mode === 'hit') return k * k * k;
+  if (mode === 'linear') return k;
+  return k * k * (3 - 2 * k);
+}
+
+function upsertKeyframe(tid, tVal, data, selectNew = true) {
+  if (!jointTracks[tid]) jointTracks[tid] = [];
+  const t = Number(THREE.MathUtils.clamp(tVal, 0, timelineLen).toFixed(2));
+  const arr = jointTracks[tid];
+  const existing = arr.find(k => Math.abs(k.t - t) < 0.03);
+  if (existing) {
+    Object.assign(existing, data, { t });
+    if (selectNew) { selectedKf = { trackId: tid, kfId: existing.id }; selectedEvId = null; }
+    return existing;
+  }
+  const kf = { id: idSeq++, t, ease: data.ease || 'smooth', label: data.label || '', ...data };
+  arr.push(kf); sortTrack(tid);
+  if (selectNew) { selectedKf = { trackId: tid, kfId: kf.id }; selectedEvId = null; }
+  return kf;
+}
+
+function keySingleTrackAtPlayhead(tid, label = '', ease = 'smooth', recordUndo = true) {
+  if (recordUndo) pushHistory(`打帧「${getJointMeta(tid)?.label || tid}」`);
+  if (tid === '__body__') {
+    upsertKeyframe('__body__', playClock, {
+      pitch: pose.pitch, yaw: pose.yaw, yOffset: pose.yOffset,
+      bigClosed: pose.bigClosed, smallClosed: pose.smallClosed,
+      bigEyeBlinks: { ...(pose.bigEyeBlinks || {}) },
+      label: label || '躯干', ease
+    });
+  } else if (pose.targets[tid]) {
+    upsertKeyframe(tid, playClock, {
+      pos: pose.targets[tid].toArray().map(n => Number(n.toFixed(4))),
+      palm: pose.palms[tid] || 'front',
+      label: label || '', ease
+    });
+  }
+  renderTimeline();
+}
+
+function keyAllTracksAt(tVal, label = '全姿势', ease = 'smooth', recordUndo = true) {
+  if (recordUndo) pushHistory(`全轨打帧 ${tVal.toFixed(2)}s`);
+  upsertKeyframe('__body__', tVal, {
+    pitch: pose.pitch, yaw: pose.yaw, yOffset: pose.yOffset,
+    bigClosed: pose.bigClosed, smallClosed: pose.smallClosed,
+    bigEyeBlinks: { ...(pose.bigEyeBlinks || {}) }, label, ease
+  }, false);
+  for (const id of getJointIds()) {
+    if (!pose.targets[id]) continue;
+    upsertKeyframe(id, tVal, {
+      pos: pose.targets[id].toArray().map(n => Number(n.toFixed(4))),
+      palm: pose.palms[id] || 'front', label, ease
+    }, false);
+  }
+  renderTimeline();
+}
+
+// Sample EVERY track independently at tSec!
+function sampleTimeline(tSec) {
+  playClock = THREE.MathUtils.clamp(tSec, 0, timelineLen);
+
+  // 1. Body track (__body__)
+  const bArr = jointTracks['__body__'] || [];
+  if (trackMuted['__body__'] || !bArr.length) {
+    if (trackMuted['__body__']) { pose.pitch = 0; pose.yaw = 0; pose.yOffset = 0; }
+  } else if (playClock <= bArr[0].t) {
+    const k0 = bArr[0];
+    pose.pitch = k0.pitch || 0; pose.yaw = k0.yaw || 0; pose.yOffset = k0.yOffset || 0;
+    pose.bigClosed = !!k0.bigClosed; pose.smallClosed = !!k0.smallClosed;
+    pose.bigEyeBlinks = { ...(k0.bigEyeBlinks || {}) };
+  } else if (playClock >= bArr[bArr.length - 1].t) {
+    const kn = bArr[bArr.length - 1];
+    pose.pitch = kn.pitch || 0; pose.yaw = kn.yaw || 0; pose.yOffset = kn.yOffset || 0;
+    pose.bigClosed = !!kn.bigClosed; pose.smallClosed = !!kn.smallClosed;
+    pose.bigEyeBlinks = { ...(kn.bigEyeBlinks || {}) };
+  } else {
+    let i = 0; while (i < bArr.length - 2 && playClock > bArr[i + 1].t) i++;
+    const a = bArr[i], b = bArr[i + 1];
+    const k = easeFn(THREE.MathUtils.clamp((playClock - a.t) / Math.max(0.01, b.t - a.t), 0, 1), b.ease);
+    pose.pitch = Math.round(THREE.MathUtils.lerp(a.pitch || 0, b.pitch || 0, k));
+    pose.yaw   = Math.round(THREE.MathUtils.lerp(a.yaw   || 0, b.yaw   || 0, k));
+    pose.yOffset = Number(THREE.MathUtils.lerp(a.yOffset || 0, b.yOffset || 0, k).toFixed(3));
+    pose.bigClosed = k < 0.5 ? !!a.bigClosed : !!b.bigClosed;
+    pose.smallClosed = k < 0.5 ? !!a.smallClosed : !!b.smallClosed;
+    const bl = {};
+    const keys = new Set([...Object.keys(a.bigEyeBlinks || {}), ...Object.keys(b.bigEyeBlinks || {})]);
+    for (const ek of keys) bl[ek] = THREE.MathUtils.lerp(a.bigEyeBlinks?.[ek] ?? (a.bigClosed ? 1 : 0), b.bigEyeBlinks?.[ek] ?? (b.bigClosed ? 1 : 0), k);
+    pose.bigEyeBlinks = bl;
+  }
+
+  // 2. Each Joint Track independently!
+  for (const tid of getJointIds()) {
+    const arr = jointTracks[tid] || [];
+    if (!pose.targets[tid]) pose.targets[tid] = getRestPos(tid);
+    if (trackMuted[tid]) { pose.targets[tid].copy(getRestPos(tid)); continue; }
+    if (!arr.length) continue;
+    if (playClock <= arr[0].t) {
+      if (arr[0].pos) pose.targets[tid].set(...arr[0].pos);
+      if (arr[0].palm) pose.palms[tid] = arr[0].palm;
+    } else if (playClock >= arr[arr.length - 1].t) {
+      const kn = arr[arr.length - 1];
+      if (kn.pos) pose.targets[tid].set(...kn.pos);
+      if (kn.palm) pose.palms[tid] = kn.palm;
+    } else {
+      let i = 0; while (i < arr.length - 2 && playClock > arr[i + 1].t) i++;
+      const a = arr[i], b = arr[i + 1];
+      const k = easeFn(THREE.MathUtils.clamp((playClock - a.t) / Math.max(0.01, b.t - a.t), 0, 1), b.ease);
+      if (a.pos && b.pos) {
+        pose.targets[tid].set(
+          THREE.MathUtils.lerp(a.pos[0], b.pos[0], k),
+          THREE.MathUtils.lerp(a.pos[1], b.pos[1], k),
+          THREE.MathUtils.lerp(a.pos[2], b.pos[2], k)
+        );
+      }
+      if (a.palm || b.palm) pose.palms[tid] = k < 0.5 ? (a.palm || 'front') : (b.palm || 'front');
+    }
+  }
+
+  syncUI(); applyPose(); updatePlayheadUI();
+}
+
+function updatePlayheadUI() {
+  $('tl-playhead').style.left = THREE.MathUtils.clamp((playClock / timelineLen) * 100, 0, 100) + '%';
+  $('timecode').textContent = `${playClock.toFixed(2)}s / ${timelineLen.toFixed(1)}s · F${Math.round(playClock * 24) + 1}`;
+}
+
+function renderTimeline() {
+  // Ruler
+  let rHtml = '';
+  const minor = timelineLen <= 4 ? 0.1 : (timelineLen <= 6 ? 0.2 : 0.5);
+  const major = timelineLen <= 4 ? 0.5 : 1.0;
+  for (let i = 0; i <= Math.round(timelineLen / minor); i++) {
+    const s = Number((i * minor).toFixed(2));
+    const maj = Math.abs(s % major) < 1e-4 || Math.abs((s % major) - major) < 1e-4;
+    rHtml += `<div class="tick ${maj ? 'maj' : ''}" style="left:${(s / timelineLen) * 100}%;">${maj ? `<span>${s.toFixed(1)}s</span>` : ''}</div>`;
+  }
+  $('tl-ruler').innerHTML = rHtml;
+  $('tl-loop-span').style.width = THREE.MathUtils.clamp((getLoopEnd() / timelineLen) * 100, 0, 100) + '%';
+
+  // Left track headers + Right track lanes (100% row-aligned!)
+  let hHtml = `<div class="th-ruler"><span>单关节独立轨道</span><span>24fps</span></div>`;
+  let lHtml = '';
+
+  for (const tid of getAllJointTrackIds()) {
+    const m = getJointMeta(tid);
+    const hex = '#' + (m.color || 0x38bdf8).toString(16).padStart(6, '0');
+    const isSel = selectedTrack === tid;
+    const isMuted = !!trackMuted[tid];
+    const arr = jointTracks[tid] || [];
+
+    hHtml += `<div class="th-row ${isSel ? 'sel' : ''} ${isMuted ? 'muted' : ''}" data-seltrk="${tid}">
+      <span class="th-name"><span class="dot" style="background:${hex};"></span>${m.label}</span>
+      <span class="th-acts">
+        <button class="th-ic ${isMuted ? 'mute-on' : ''}" data-mute="${tid}" title="静音/启用此轨道">${isMuted ? '×' : '👁'}</button>
+        <button class="th-ic" data-keytrk="${tid}" title="在当前时间仅给「${m.label}」打帧">+</button>
+      </span>
+    </div>`;
+
+    let segs = '';
+    for (let i = 0; i < arr.length - 1; i++) {
+      const a = arr[i], b = arr[i + 1];
+      segs += `<div class="p-seg ${b.ease === 'hit' ? 'hit' : ''}" style="background:${hex};left:${(a.t / timelineLen) * 100}%;width:${Math.max(0.4, ((b.t - a.t) / timelineLen) * 100)}%;"></div>`;
+    }
+    let nodes = '';
+    for (const kf of arr) {
+      const on = selectedKf && selectedKf.trackId === tid && selectedKf.kfId === kf.id && !selectedEvId;
+      nodes += `<div class="kf-node ${on ? 'on' : ''} ${kf.ease === 'hit' ? 'hit' : ''}" data-tid="${tid}" data-kid="${kf.id}" style="left:${(kf.t / timelineLen) * 100}%;" title="${m.label} @ ${kf.t.toFixed(2)}s ${kf.label ? '(' + kf.label + ')' : ''}">
+        <div class="kf-dia" style="background:${hex};"></div>
+      </div>`;
+    }
+    lHtml += `<div class="lane ${isSel ? 'sel' : ''} ${isMuted ? 'muted' : ''}" data-lane="${tid}">${segs}${nodes}</div>`;
+  }
+
+  // Divider + Skill Event Tracks
+  hHtml += `<div class="th-div">技能事件轨</div>`;
+  lHtml += `<div class="lane-div"></div>`;
+
+  const evRows = [
+    { type: 'warn', label: '🔴 预警红圈', col: '#ff8a80' },
+    { type: 'hit',  label: '💥 命中判定', col: '#ffd60a' },
+    { type: 'shk',  label: '📷 震屏音效', col: '#e2b3ff' },
+  ];
+  for (const er of evRows) {
+    hHtml += `<div class="th-row" style="color:${er.col};">
+      <span class="th-name">${er.label}</span>
+      <span class="th-acts"><button class="th-ic" data-addev="${er.type}" title="在游标处新增片段">+</button></span>
+    </div>`;
+    const clips = events.filter(e => e.type === er.type).map(e => {
+      const l = (e.start / timelineLen) * 100, w = Math.max(2, ((e.end - e.start) / timelineLen) * 100);
+      return `<div class="ev-clip ${er.type} ${e.id === selectedEvId ? 'on' : ''}" data-ev="${e.id}" style="left:${l}%;width:${w}%;">
+        <span class="ev-h l" data-edge="l"></span><span>${e.note || er.label}</span><span class="ev-h r" data-edge="r"></span>
+      </div>`;
+    }).join('');
+    lHtml += `<div class="lane">${clips}</div>`;
+  }
+
+  $('tl-hdr-col').innerHTML = hHtml;
+  $('tl-track-rows').innerHTML = lHtml;
+
+  // Bind header buttons
+  $('tl-hdr-col').querySelectorAll('[data-seltrk]').forEach(r => {
+    r.onclick = e => {
+      if (e.target.closest('button')) return;
+      selectedTrack = r.dataset.seltrk; syncUI(); applyPose(); renderTimeline();
+    };
+  });
+  $('tl-hdr-col').querySelectorAll('[data-keytrk]').forEach(b => {
+    b.onclick = () => { setPlaying(false); keySingleTrackAtPlayhead(b.dataset.keytrk); };
+  });
+  $('tl-hdr-col').querySelectorAll('[data-mute]').forEach(b => {
+    b.onclick = () => {
+      pushHistory('切换轨道静音');
+      const tid = b.dataset.mute;
+      trackMuted[tid] = !trackMuted[tid];
+      sampleTimeline(playClock); renderTimeline();
+    };
+  });
+  $('tl-hdr-col').querySelectorAll('[data-addev]').forEach(b => {
+    b.onclick = () => {
+      setPlaying(false); pushHistory('新增事件片段');
+      const type = b.dataset.addev;
+      const d = { warn: { len: 0.65, r: 13, note: '预警红圈' }, hit: { len: 0.25, r: 14, note: '命中判定' }, shk: { len: 0.3, r: 12, note: '震屏音效' } }[type];
+      const s = Number(Math.min(playClock, timelineLen - 0.2).toFixed(2));
+      const ev = { id: idSeq++, type, start: s, end: Number(Math.min(timelineLen, s + d.len).toFixed(2)), radius: d.r, note: d.note };
+      events.push(ev); selectedEvId = ev.id; selectedKf = null;
+      renderTimeline(); updateLiveSkillFX(playClock);
+    };
+  });
+
+  updatePlayheadUI();
+  updateInspector();
+}
+
+function updateInspector() {
+  const ev = events.find(e => e.id === selectedEvId);
+  $('insp-ev').style.display = ev ? 'block' : 'none';
+  $('insp-kf').style.display = ev ? 'none' : 'block';
+  if (ev) {
+    const names = { warn: '🔴 预警红圈片段', hit: '💥 命中判定片段', shk: '📷 震屏音效片段' };
+    $('insp-ev-title').textContent = names[ev.type] || '事件片段';
+    $('sl-ev-s').max = $('sl-ev-e').max = String(timelineLen);
+    $('sl-ev-s').value = ev.start; $('val-ev-s').textContent = ev.start.toFixed(2) + 's';
+    $('sl-ev-e').value = ev.end;   $('val-ev-e').textContent = ev.end.toFixed(2) + 's';
+    $('ev-rad-row').style.display = ev.type === 'shk' ? 'none' : 'flex';
+    $('sl-ev-r').value = ev.radius || 12; $('val-ev-r').textContent = (ev.radius || 12) + ' 格';
+    $('ev-note').value = ev.note || '';
+    return;
+  }
+  const kf = selectedKf ? (jointTracks[selectedKf.trackId] || []).find(k => k.id === selectedKf.kfId) : null;
+  if (kf) {
+    const m = getJointMeta(selectedKf.trackId);
+    $('insp-kf-hd').textContent = `关键帧 · ${m?.label || selectedKf.trackId}`;
+    $('insp-kf-meta').textContent = `时间 ${kf.t.toFixed(2)}s（第 ${Math.round(kf.t * 24) + 1} 帧）`;
+    $('kf-ease').value = kf.ease || 'smooth';
+    document.querySelectorAll('#stage-tags .stag').forEach(b => b.classList.toggle('on', b.dataset.st === kf.label));
+  } else {
+    $('insp-kf-hd').textContent = '选中关键帧';
+    $('insp-kf-meta').textContent = '点击下方任意轨道的菱形选中';
+    document.querySelectorAll('#stage-tags .stag').forEach(b => b.classList.remove('on'));
+  }
+}
+
+function setPlaying(v) {
+  isPlaying = v;
+  $('play-btn').textContent = isPlaying ? '❚❚' : '▶';
+  if (isPlaying && playClock >= getLoopEnd() - 0.01) playClock = 0;
+}
+
+// =========================================================================
+// PRESETS & UI SYNC (Universal across ANY model!)
+// =========================================================================
+function setPresetPose(kind, recordUndo = false) {
+  if (recordUndo) pushHistory(`套用姿势「${kind}」`);
+  pose.pitch = 0; pose.yaw = 0; pose.yOffset = 0; pose.bigClosed = false; pose.smallClosed = false; pose.bigEyeBlinks = {};
+  if (rigMode === 'eyetree') {
+    if (kind === 'idle') {
+      pose.targets.Arm_L_Upper.copy(B2T(-0.56, -0.18,  0.16)); pose.targets.Arm_R_Upper.copy(B2T( 0.56, -0.18,  0.16));
+      pose.targets.Arm_L_Lower.copy(B2T(-0.58, -0.20, -0.01)); pose.targets.Arm_R_Lower.copy(B2T( 0.58, -0.20, -0.01));
+      EYETREE_ARMS.forEach(a => pose.palms[a] = 'front');
+    } else if (kind === 'raise') {
+      pose.pitch = -8;
+      pose.targets.Arm_L_Upper.copy(B2T(-0.46, -0.22,  0.46)); pose.targets.Arm_R_Upper.copy(B2T( 0.46, -0.22,  0.46));
+      pose.targets.Arm_L_Lower.copy(B2T(-0.58, -0.16, -0.04)); pose.targets.Arm_R_Lower.copy(B2T( 0.58, -0.16, -0.04));
+      EYETREE_ARMS.forEach(a => pose.palms[a] = 'front');
+    } else if (kind === 'slam') {
+      pose.pitch = 9;
+      pose.targets.Arm_L_Upper.copy(ringToWorld(238, 52, 3)); pose.targets.Arm_R_Upper.copy(ringToWorld(302, 52, 3));
+      pose.targets.Arm_L_Lower.copy(B2T(-0.62, -0.14,  0.02)); pose.targets.Arm_R_Lower.copy(B2T( 0.62, -0.14,  0.02));
+      pose.palms.Arm_L_Upper = pose.palms.Arm_R_Upper = 'down'; pose.palms.Arm_L_Lower = pose.palms.Arm_R_Lower = 'front';
+    } else if (kind === 'sweep') {
+      pose.pitch = 5; pose.yaw = 22;
+      pose.targets.Arm_L_Upper.copy(B2T(-0.56, -0.14,  0.16)); pose.targets.Arm_R_Upper.copy(B2T( 0.56, -0.14,  0.16));
+      pose.targets.Arm_L_Lower.copy(ringToWorld(252, 52, 6)); pose.targets.Arm_R_Lower.copy(B2T( 0.60, -0.16,  0.00));
+      pose.palms.Arm_L_Upper = pose.palms.Arm_R_Upper = pose.palms.Arm_R_Lower = 'front'; pose.palms.Arm_L_Lower = 'sweep';
+    } else if (kind === 'roar') {
+      pose.pitch = -12;
+      pose.targets.Arm_L_Upper.copy(B2T(-0.70, -0.05,  0.38)); pose.targets.Arm_R_Upper.copy(B2T( 0.70, -0.05,  0.38));
+      pose.targets.Arm_L_Lower.copy(B2T(-0.70, -0.08,  0.10)); pose.targets.Arm_R_Lower.copy(B2T( 0.70, -0.08,  0.10));
+      EYETREE_ARMS.forEach(a => pose.palms[a] = 'front');
+    } else if (kind === 'guard') {
+      pose.pitch = 6; pose.bigClosed = true;
+      pose.targets.Arm_L_Upper.copy(B2T(-0.34, -0.34,  0.18)); pose.targets.Arm_R_Upper.copy(B2T( 0.34, -0.34,  0.18));
+      pose.targets.Arm_L_Lower.copy(B2T(-0.42, -0.30, -0.02)); pose.targets.Arm_R_Lower.copy(B2T( 0.42, -0.30, -0.02));
+      EYETREE_ARMS.forEach(a => pose.palms[a] = 'in');
+    }
+  } else if (universalRig) {
+    for (const ef of universalRig.effectors) {
+      const base = ef.restTarget.clone();
+      const isH = ef.role === 'L_Hand' || ef.role === 'R_Hand' || ef.role === 'L_Low' || ef.role === 'R_Low';
+      const isL = ef.role === 'L_Hand' || ef.role === 'L_Low';
+      if (kind === 'raise') { pose.pitch = -8; if (isH) { base.y += 0.42; base.z += 0.16; } }
+      else if (kind === 'slam') { pose.pitch = 14; if (isH) { base.y = Math.max(groundY + 0.14, base.y - 0.36); base.z += 0.38; base.x *= 0.72; } }
+      else if (kind === 'sweep') { pose.yaw = 26; pose.pitch = 6; if (isL) { base.x += 0.38; base.z += 0.36; } }
+      else if (kind === 'roar') { pose.pitch = -12; if (isH) { base.x *= 1.22; base.y += 0.26; base.z -= 0.08; } }
+      else if (kind === 'guard') { pose.pitch = 8; if (isH) { base.x *= 0.45; base.z += 0.28; base.y += 0.06; } }
+      pose.targets[ef.id] = base;
+    }
+  }
+  syncUI(); applyPose();
+}
+
+function rebuildJointUI() {
+  const isEye = rigMode === 'eyetree';
+  $('palm-sec').style.display = isEye ? 'block' : 'none';
+  $('eyes-row').style.display = isEye ? 'grid' : 'none';
+  $('btn-arena').style.display = isEye ? 'block' : 'none';
+  $('btn-snap-ground').textContent = isEye ? '吸附环面' : '贴近地面';
+  const ids = getJointIds();
+  if (!ids.includes(selectedTrack) && selectedTrack !== '__body__') selectedTrack = ids[0] || '__body__';
+  $('joint-btns').innerHTML = ids.map(id => {
+    const m = getJointMeta(id);
+    const hex = '#' + (m.color || 0x38bdf8).toString(16).padStart(6, '0');
+    return `<button class="joint-btn ${id === selectedTrack ? 'on' : ''}" data-j="${id}"><span class="dot" style="background:${hex};"></span>${m.label}</button>`;
+  }).join('');
+  $('joint-btns').querySelectorAll('[data-j]').forEach(b => {
+    b.onclick = () => { selectedTrack = b.dataset.j; syncUI(); applyPose(); renderTimeline(); };
+  });
+}
+
+function syncUI() {
+  $('sl-pitch').value = pose.pitch; $('val-pitch').textContent = pose.pitch + '°';
+  $('sl-yaw').value = pose.yaw;     $('val-yaw').textContent = pose.yaw + '°';
+  $('sl-yoff').value = pose.yOffset; $('val-yoff').textContent = (pose.yOffset >= 0 ? '+' : '') + pose.yOffset.toFixed(2) + 'm';
+  $('btn-big-lids').textContent = pose.bigClosed ? '大眼 闭' : '大眼 睁';
+  $('btn-big-lids').classList.toggle('on', pose.bigClosed);
+  $('btn-small-lids').textContent = pose.smallClosed ? '小眼 闭' : '小眼 睁';
+  $('btn-small-lids').classList.toggle('on', pose.smallClosed);
+  $('joint-btns').querySelectorAll('[data-j]').forEach(b => b.classList.toggle('on', b.dataset.j === selectedTrack));
+  $('palm-btns').querySelectorAll('[data-palm]').forEach(b => b.classList.toggle('on', b.dataset.palm === pose.palms[selectedTrack]));
+  if (rigMode === 'eyetree') {
+    for (const a of EYETREE_ARMS) if (armRig[a]) armRig[a].ringHalo.visible = (a === selectedTrack);
+  } else {
+    for (const id of Object.keys(uHandles)) uHandles[id].ringHalo.visible = (id === selectedTrack);
+  }
+}
+
+function setCam(v, customPos, customTgt) {
+  const c = modelCenter, s = modelSize;
+  if (customPos && customTgt) {
+    camera.position.set(...customPos); controls.target.set(...customTgt); controls.update(); return;
+  }
+  controls.target.copy(c);
+  if (v === 'front') camera.position.set(c.x, c.y + s.y * 0.2, c.z + s.y * 2.35);
+  else if (v === 'top') camera.position.set(c.x, c.y + s.y * 1.9, c.z + s.y * 1.4);
+  else camera.position.set(c.x + s.y * 0.65, c.y + s.y * 0.62, c.z + s.y * 2.15);
+  controls.update();
+}
+
+// Build a clean showcase per-joint animation (demonstrates asynchronous single-joint timing!)
+function buildStarterTracks() {
+  initEmptyTracks(); events = []; timelineLen = 3.0; ensureLenOption(3);
+  setPresetPose('idle');  keyAllTracksAt(0.00, '起手', 'smooth', false);
+  setPresetPose('raise'); keyAllTracksAt(0.75, '蓄力', 'smooth', false);
+  setPresetPose('slam');  keyAllTracksAt(1.15, '重击', 'hit',    false);
+  setPresetPose('idle');  keyAllTracksAt(2.40, '回收', 'smooth', false);
+  events = [
+    { id: idSeq++, type: 'warn', start: 0.35, end: 1.15, radius: 13, note: '预警红圈' },
+    { id: idSeq++, type: 'hit',  start: 1.15, end: 1.40, radius: 14, note: '命中判定' },
+    { id: idSeq++, type: 'shk',  start: 1.15, end: 1.45, radius: 12, note: '重击震屏' },
+  ];
+  undoStack = []; redoStack = []; updateUndoUI();
+  sampleTimeline(0); renderTimeline();
+}
+
+// =========================================================================
+// 3D INTERACTION (Joint Balls + 3-Axis Arrows + Auto-Rig Pins) + UNDO
+// =========================================================================
+const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+let dragMode = null, dragId = null, preDragSnap = null, dragMoved = false;
+const dragPlane = new THREE.Plane(), dragStartPt = new THREE.Vector3(), dragStartTgt = new THREE.Vector3(), hitPt = new THREE.Vector3();
+
+function setNDC(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+  pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+}
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  setNDC(e);
+  if (pinMode) {
+    const ph = raycaster.intersectObjects(pinPickables, false);
+    if (ph.length) {
+      dragId = ph[0].object.userData.pinId; dragMode = 'pin';
+      dragStartTgt.copy(pinPositions[dragId]);
+      dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), dragStartTgt);
+      if (raycaster.ray.intersectPlane(dragPlane, hitPt)) dragStartPt.copy(hitPt);
+      controls.enabled = false; try { renderer.domElement.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    return;
+  }
+  if (!showGizmos) return;
+  const ah = raycaster.intersectObjects(axisPickables, false);
+  if (ah.length && pose.targets[selectedTrack]) {
+    setPlaying(false); dragMode = ah[0].object.userData.axis; dragId = selectedTrack;
+    preDragSnap = captureSnapshot(`移动「${getJointMeta(dragId)?.label || dragId}」`); dragMoved = false;
+    dragStartTgt.copy(pose.targets[dragId]);
+    const av = dragMode === 'x' ? new THREE.Vector3(1,0,0) : (dragMode === 'y' ? new THREE.Vector3(0,1,0) : new THREE.Vector3(0,0,1));
+    const pn = new THREE.Vector3().crossVectors(av, new THREE.Vector3().crossVectors(camera.getWorldDirection(new THREE.Vector3()), av)).normalize();
+    dragPlane.setFromNormalAndCoplanarPoint(pn, dragStartTgt);
+    if (raycaster.ray.intersectPlane(dragPlane, hitPt)) dragStartPt.copy(hitPt);
+    controls.enabled = false; try { renderer.domElement.setPointerCapture(e.pointerId); } catch (_) {} return;
+  }
+  const sh = raycaster.intersectObjects(rigMode === 'eyetree' ? eyePickables : uPickables, false);
+  if (sh.length) {
+    setPlaying(false); dragId = selectedTrack = sh[0].object.userData.arm; syncUI(); renderTimeline();
+    preDragSnap = captureSnapshot(`移动「${getJointMeta(dragId)?.label || dragId}」`); dragMoved = false;
+    dragMode = 'free'; dragStartTgt.copy(pose.targets[dragId]);
+    dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), dragStartTgt);
+    if (raycaster.ray.intersectPlane(dragPlane, hitPt)) dragStartPt.copy(hitPt);
+    controls.enabled = false; try { renderer.domElement.setPointerCapture(e.pointerId); } catch (_) {}
+  }
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!dragMode || !dragId) return;
+  setNDC(e);
+  if (!raycaster.ray.intersectPlane(dragPlane, hitPt)) return;
+  const d = hitPt.clone().sub(dragStartPt), next = dragStartTgt.clone();
+  if (dragMode === 'pin') {
+    next.add(d); pinPositions[dragId].copy(next);
+    if (pinMirror) {
+      const nd = RIG_TEMPLATES[pinTpl].nodes.find(n => n.id === dragId);
+      if (nd?.mirror && pinPositions[nd.mirror]) {
+        const cx = customBox ? customBox.getCenter(new THREE.Vector3()).x : 0;
+        pinPositions[nd.mirror].set(cx * 2 - next.x, next.y, next.z);
+      }
+    }
+    refreshPinVisuals(); return;
+  }
+  dragMoved = true;
+  if (dragMode === 'x') next.x += d.x; else if (dragMode === 'y') next.y += d.y; else if (dragMode === 'z') next.z += d.z; else next.add(d);
+  next.x = THREE.MathUtils.clamp(next.x, -1.8, 1.8);
+  next.y = THREE.MathUtils.clamp(next.y, groundY - 0.1, groundY + 2.5);
+  next.z = THREE.MathUtils.clamp(next.z, -1.8, 1.8);
+  pose.targets[dragId].copy(next);
+  applyPose();
+});
+const endDrag = e => {
+  if (!dragMode) return;
+  if (dragMoved && preDragSnap) { undoStack.push(preDragSnap); if (undoStack.length > MAX_HISTORY) undoStack.shift(); redoStack = []; updateUndoUI(); }
+  dragMode = null; dragId = null; preDragSnap = null; dragMoved = false; controls.enabled = true;
+  try { renderer.domElement.releasePointerCapture(e.pointerId); } catch (_) {}
+};
+renderer.domElement.addEventListener('pointerup', endDrag);
+renderer.domElement.addEventListener('pointercancel', endDrag);
+
+// =========================================================================
+// TIMELINE POINTER INTERACTION (Scrub + Drag Per-Joint Diamond + Resize Clips)
+// =========================================================================
+const tlWrap = $('tl-lanes-wrap'), tlLanes = $('tl-lanes');
+let tlDrag = null, tlPreSnap = null, tlMoved = false;
+function xToSec(cx) {
+  const r = tlLanes.getBoundingClientRect();
+  return Number((THREE.MathUtils.clamp((cx - r.left) / Math.max(1, r.width), 0, 1) * timelineLen).toFixed(2));
+}
+tlWrap.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  setPlaying(false);
+  const kn = e.target.closest('.kf-node');
+  if (kn) {
+    const tid = kn.dataset.tid, kid = parseInt(kn.dataset.kid, 10);
+    const kf = (jointTracks[tid] || []).find(k => k.id === kid);
+    if (kf) {
+      selectedTrack = tid; selectedKf = { trackId: tid, kfId: kid }; selectedEvId = null;
+      tlPreSnap = captureSnapshot(`移动关键帧「${getJointMeta(tid)?.label || tid}」`); tlMoved = false;
+      tlDrag = { mode: 'kf', tid, kf };
+      sampleTimeline(kf.t); renderTimeline();
+      try { tlWrap.setPointerCapture(e.pointerId); } catch (_) {} return;
+    }
+  }
+  const evEl = e.target.closest('.ev-clip');
+  if (evEl) {
+    const id = parseInt(evEl.dataset.ev, 10), ev = events.find(x => x.id === id);
+    if (ev) {
+      selectedEvId = id; selectedKf = null;
+      tlPreSnap = captureSnapshot('调整事件片段'); tlMoved = false;
+      const edge = e.target.dataset.edge;
+      tlDrag = { mode: edge === 'l' ? 'ev-l' : (edge === 'r' ? 'ev-r' : 'ev-move'), ev, startT: xToSec(e.clientX), origS: ev.start, origE: ev.end };
+      renderTimeline();
+      try { tlWrap.setPointerCapture(e.pointerId); } catch (_) {} return;
+    }
+  }
+  selectedEvId = null; selectedKf = null;
+  tlDrag = { mode: 'scrub' };
+  sampleTimeline(xToSec(e.clientX)); renderTimeline();
+  try { tlWrap.setPointerCapture(e.pointerId); } catch (_) {}
+});
+tlWrap.addEventListener('pointermove', e => {
+  if (!tlDrag) return;
+  const raw = xToSec(e.clientX), snap = v => Number((Math.round(v * 20) / 20).toFixed(2));
+  if (tlDrag.mode === 'scrub') { sampleTimeline(raw); return; }
+  tlMoved = true;
+  if (tlDrag.mode === 'kf') {
+    tlDrag.kf.t = snap(raw); sortTrack(tlDrag.tid); playClock = tlDrag.kf.t;
+    sampleTimeline(playClock); renderTimeline();
+  } else if (tlDrag.mode === 'ev-move') {
+    const dt = snap(raw - tlDrag.startT), dur = tlDrag.origE - tlDrag.origS;
+    tlDrag.ev.start = Number(THREE.MathUtils.clamp(tlDrag.origS + dt, 0, Math.max(0, timelineLen - dur)).toFixed(2));
+    tlDrag.ev.end = Number((tlDrag.ev.start + dur).toFixed(2));
+    renderTimeline(); updateLiveSkillFX(playClock);
+  } else if (tlDrag.mode === 'ev-l') {
+    tlDrag.ev.start = THREE.MathUtils.clamp(snap(raw), 0, tlDrag.ev.end - 0.1);
+    renderTimeline(); updateLiveSkillFX(playClock);
+  } else if (tlDrag.mode === 'ev-r') {
+    tlDrag.ev.end = THREE.MathUtils.clamp(snap(raw), tlDrag.ev.start + 0.1, timelineLen);
+    renderTimeline(); updateLiveSkillFX(playClock);
+  }
+});
+const endTl = e => {
+  if (!tlDrag) return;
+  if (tlMoved && tlPreSnap) { undoStack.push(tlPreSnap); if (undoStack.length > MAX_HISTORY) undoStack.shift(); redoStack = []; updateUndoUI(); }
+  tlDrag = null; tlPreSnap = null; tlMoved = false;
+  try { tlWrap.releasePointerCapture(e.pointerId); } catch (_) {}
+};
+tlWrap.addEventListener('pointerup', endTl); tlWrap.addEventListener('pointercancel', endTl);
+
+// =========================================================================
+// MODEL MANAGEMENT (FBX / GLB / GLTF / OBJ + Built-in Humanoid + EyeTree + Auto-Rig)
+// =========================================================================
+function clearCustomModel() {
+  exitPinMode();
+  if (customRoot) { scene.remove(customRoot); customRoot = null; }
+  if (customSkeleton) { scene.remove(customSkeleton); customSkeleton = null; }
+  while (uGizmoGroup.children.length) uGizmoGroup.remove(uGizmoGroup.children[0]);
+  uHandles = {}; uPickables = []; universalRig = null;
+}
+function buildUniversalHandles(rig) {
+  while (uGizmoGroup.children.length) uGizmoGroup.remove(uGizmoGroup.children[0]);
+  uHandles = {}; uPickables = []; pose.targets = {};
+  for (const ef of rig.effectors) {
+    const handle = new THREE.Mesh(new THREE.SphereGeometry(0.05, 20, 16), new THREE.MeshStandardMaterial({ color: ef.color, emissive: ef.color, emissiveIntensity: 0.55, roughness: 0.25, transparent: true, opacity: 0.92 }));
+    handle.userData = { arm: ef.id }; handle.renderOrder = 15; handle.position.copy(ef.restTarget);
+    const ringHalo = new THREE.Mesh(new THREE.RingGeometry(0.066, 0.082, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthTest: false }));
+    ringHalo.renderOrder = 16; handle.add(ringHalo);
+    uGizmoGroup.add(handle); uPickables.push(handle);
+    uHandles[ef.id] = { handle, ringHalo };
+    pose.targets[ef.id] = ef.restTarget.clone();
+  }
+  uGizmoGroup.visible = showGizmos;
+}
+function activateUniversalRig(rig, nameLabel) {
+  universalRig = rig; rigMode = 'universal'; currentModelName = nameLabel;
+  if (eyeModel) eyeModel.visible = false;
+  eyeGizmoGroup.visible = false; if (eyeSkeleton) eyeSkeleton.visible = false;
+  if (customSkeleton) scene.remove(customSkeleton);
+  customSkeleton = new THREE.SkeletonHelper(customRoot); customSkeleton.visible = false; scene.add(customSkeleton);
+  $('btn-bones').classList.remove('on');
+  buildUniversalHandles(rig);
+  selectedTrack = rig.effectors[0]?.id || '__body__';
+  rebuildJointUI();
+  $('skill-name').value = `${currentModelName}_动作`;
+  buildStarterTracks();
+  if (IS_NATIVE) window.chrome.webview.postMessage({ cmd: 'setTitle', title: currentModelName });
+}
+function switchToEyeTree() {
+  clearCustomModel(); rigMode = 'eyetree'; currentModelName = '眼球树';
+  if (eyeModel) eyeModel.visible = true;
+  eyeGizmoGroup.visible = showGizmos; uGizmoGroup.visible = false;
+  modelCenter.copy(eyeCenter); modelSize.copy(eyeSize);
+  pose.targets = {}; EYETREE_ARMS.forEach(a => pose.targets[a] = getRestPos(a));
+  selectedTrack = 'Arm_L_Upper'; $('model-sel').value = 'eyetree';
+  rebuildJointUI(); setCam('default'); $('skill-name').value = '双掌砸地';
+  buildStarterTracks();
+  if (IS_NATIVE) window.chrome.webview.postMessage({ cmd: 'setTitle', title: '眼球树' });
+}
+function switchToBuiltInHumanoid() {
+  clearCustomModel();
+  const { root, rig, box } = createBuiltInHumanoid(groundY);
+  scene.add(root); customRoot = root; customRootRestY = root.position.y; customBox = box;
+  modelSize = box.getSize(new THREE.Vector3()); modelCenter = box.getCenter(new THREE.Vector3());
+  $('model-sel').value = 'humanoid';
+  setCam('default');
+  activateUniversalRig(rig, '通用人形角色');
+  showToast('✓ 已切换到内置通用人形角色（15 根骨骼）');
+}
+
+// Auto-Rig Pin Calibration
+function enterPinMode(tplKey = 'humanoid') {
+  if (!customRoot) { showToast('请先点「📦 导入模型」拖入 FBX / GLB / OBJ 白模'); $('btn-import-model').click(); return; }
+  setPlaying(false); pinMode = true; pinTpl = tplKey;
+  uGizmoGroup.visible = false; axisGroup.visible = false;
+  $('rig-wizard').classList.add('open'); $('rig-hint').classList.add('open'); $('vp-hud-tl').style.display = 'none';
+  document.querySelectorAll('[data-rigtpl]').forEach(b => b.classList.toggle('on', b.dataset.rigtpl === pinTpl));
+  customBox = new THREE.Box3().setFromObject(customRoot);
+  pinPositions = computeTemplatePins(pinTpl, customBox);
+  rebuildPinMeshes();
+}
+function exitPinMode() {
+  pinMode = false; while (pinGroup.children.length) pinGroup.remove(pinGroup.children[0]);
+  pinMeshes = {}; pinPickables = []; pinLines = null;
+  $('rig-wizard').classList.remove('open'); $('rig-hint').classList.remove('open'); $('vp-hud-tl').style.display = 'flex';
+  if (rigMode === 'universal' && universalRig) uGizmoGroup.visible = showGizmos;
+}
+function rebuildPinMeshes() {
+  while (pinGroup.children.length) pinGroup.remove(pinGroup.children[0]);
+  pinMeshes = {}; pinPickables = [];
+  for (const n of RIG_TEMPLATES[pinTpl].nodes) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(n.pin ? 0.044 : 0.022, 16, 12), new THREE.MeshBasicMaterial({ color: n.color || 0x38bdf8, depthTest: false, transparent: true, opacity: n.pin ? 0.95 : 0.58 }));
+    m.position.copy(pinPositions[n.id]); m.renderOrder = 30; m.userData = { pinId: n.id };
+    pinGroup.add(m); pinMeshes[n.id] = m; if (n.pin) pinPickables.push(m);
+  }
+  pinLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x38bdf8, depthTest: false, transparent: true, opacity: 0.9 }));
+  pinLines.renderOrder = 25; pinGroup.add(pinLines); refreshPinVisuals();
+}
+function refreshPinVisuals() {
+  const tpl = RIG_TEMPLATES[pinTpl];
+  if (pinTpl === 'humanoid' && pinPositions.Hips && pinPositions.L_Shoulder && pinPositions.R_Shoulder) {
+    pinPositions.Spine.set((pinPositions.L_Shoulder.x + pinPositions.R_Shoulder.x) * 0.5, (pinPositions.Hips.y + pinPositions.L_Shoulder.y) * 0.55, (pinPositions.Hips.z + pinPositions.L_Shoulder.z) * 0.5);
+    pinPositions.L_Hip.set(pinPositions.L_Knee.x, pinPositions.Hips.y - 0.04, pinPositions.Hips.z);
+    pinPositions.R_Hip.set(pinPositions.R_Knee.x, pinPositions.Hips.y - 0.04, pinPositions.Hips.z);
+  }
+  const pts = [];
+  for (const n of tpl.nodes) {
+    if (pinMeshes[n.id]) pinMeshes[n.id].position.copy(pinPositions[n.id]);
+    if (n.parent && pinPositions[n.parent]) pts.push(pinPositions[n.parent].x, pinPositions[n.parent].y, pinPositions[n.parent].z, pinPositions[n.id].x, pinPositions[n.id].y, pinPositions[n.id].z);
+  }
+  if (pinLines) { pinLines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); pinLines.geometry.computeBoundingSphere(); }
+}
+function commitAutoRig() {
+  if (!customRoot) return null;
+  const t0 = performance.now();
+  const rig = buildAutoRigAndSkin(customRoot, pinTpl, pinPositions);
+  exitPinMode(); activateUniversalRig(rig, currentModelName);
+  showToast(`✓ 极速绑骨完成！(${rig.bones.length} 根骨骼 · ${Math.round(performance.now() - t0)}ms)`);
+  return rig;
+}
+
+// Headless Local Blender Automatic Weights Bridge (Native WebView2 + launch.py HTTP)
+let blenderStatus = { available: false, path: '', label: '' };
+const pendingBlenderReqs = new Map();
+let blenderRigBusy = false;
+
+function updateBlenderBtnUI() {
+  const b = $('btn-blender-rig');
+  if (!b || blenderRigBusy) return;
+  if (blenderStatus.available) {
+    const tag = blenderStatus.label ? blenderStatus.label.replace(/^Blender\s*/i, '') : '';
+    b.textContent = tag ? `🟠 Blender ${tag} 蒙皮` : '🟠 Blender 蒙皮';
+    b.title = `本机已就绪：${blenderStatus.path}（原生热扩散蒙皮 + 破面体素迁移兜底）`;
+    b.classList.add('orange');
+  } else {
+    b.textContent = IS_NATIVE ? '🟠 指定 Blender 蒙皮' : '🟠 Blender 蒙皮';
+    b.title = '未检测到本机 Blender（点击指定 blender.exe，或改用右侧「⚡ 极速蒙皮」）';
+  }
+}
+
+async function checkBlenderStatus() {
+  if (IS_NATIVE) return; // Native host pushes evt='blenderStatus' automatically
+  try {
+    const r = await fetch('/api/blender-status');
+    if (r.ok) {
+      const d = await r.json();
+      blenderStatus = { available: !!d.available, path: d.path || '', label: d.label || '' };
+      updateBlenderBtnUI();
+    }
+  } catch (_) {}
+}
+checkBlenderStatus();
+
+function arrayBufferToBase64(buf) {
+  const u8 = new Uint8Array(buf); let bin = '';
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+function callLocalBlenderBridge(glbBase64, spec) {
+  if (IS_NATIVE) {
+    return new Promise((resolve, reject) => {
+      const reqId = 'br_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      const timer = setTimeout(() => {
+        pendingBlenderReqs.delete(reqId);
+        reject(new Error('Blender 蒙皮超时 (>125s)'));
+      }, 125000);
+      pendingBlenderReqs.set(reqId, res => { clearTimeout(timer); resolve(res); });
+      window.chrome.webview.postMessage({ cmd: 'blenderAutoRig', reqId, glbBase64, specJson: JSON.stringify(spec) });
+    });
+  }
+  return fetch('/api/blender-autorig', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ glbBase64, spec })
+  }).then(r => r.json());
+}
+
+async function commitBlenderAutoRig() {
+  if (!customRoot || blenderRigBusy) return { ok: false, error: 'No custom model loaded or busy' };
+  if (!blenderStatus.available) {
+    if (IS_NATIVE) {
+      showToast('未检测到 Blender，请选择本机 blender.exe（选择后再点一次即可）');
+      window.chrome.webview.postMessage({ cmd: 'pickBlenderPath' });
+      return { ok: false, error: 'Blender not found; prompted user to pick path' };
+    }
+    showToast('⚠ 未检测到本机 Blender，请先安装或使用「⚡ 极速蒙皮」');
+    return { ok: false, error: 'Blender not available' };
+  }
+
+  blenderRigBusy = true;
+  const btn = $('btn-blender-rig'), fastBtn = $('btn-commit-rig');
+  btn.disabled = true; fastBtn.disabled = true;
+  btn.textContent = '⏳ Blender 热扩散计算中...';
+  showToast(`正在调用本机 ${blenderStatus.label || 'Blender'} 计算热扩散蒙皮...`);
+
+  try {
+    // Reset to clean rest pose before exporting geometry to Blender
+    if (universalRig) {
+      for (const [b, rq] of universalRig.restQuats.entries()) b.quaternion.copy(rq);
+      customRoot.position.y = customRootRestY;
+      customRoot.updateMatrixWorld(true);
+    }
+
+    const glbBuf = await new GLTFExporter().parseAsync(customRoot, { binary: true });
+    const glbBase64 = arrayBufferToBase64(glbBuf);
+    const tpl = RIG_TEMPLATES[pinTpl] || RIG_TEMPLATES.humanoid;
+    const spec = {
+      template: pinTpl,
+      nodes: tpl.nodes.map(n => ({ id: n.id, parent: n.parent, pos: pinPositions[n.id].toArray() }))
+    };
+
+    const res = await callLocalBlenderBridge(glbBase64, spec);
+    if (!res || !res.ok || !res.glbBase64) {
+      throw new Error(res?.error || 'Blender 未返回蒙皮结果');
+    }
+
+    // Load exact-coordinate rigged GLB returned by Blender (NO re-scaling needed!)
+    const bin = atob(res.glbBase64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const gltf = await new Promise((ok, bad) => new GLTFLoader().parse(u8.buffer, '', ok, bad));
+
+    const keepName = currentModelName;
+    const keepTpl = pinTpl;
+    clearCustomModel();
+
+    const wrap = new THREE.Group();
+    wrap.name = keepName;
+    gltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+    wrap.add(gltf.scene);
+    scene.add(wrap);
+    wrap.updateMatrixWorld(true);
+
+    customRoot = wrap;
+    customRootRestY = wrap.position.y;
+    customBox = new THREE.Box3().setFromObject(customRoot);
+    modelSize = customBox.getSize(new THREE.Vector3());
+    modelCenter = customBox.getCenter(new THREE.Vector3());
+
+    const rig = bindTemplateToLoadedRig(customRoot, keepTpl);
+    if (!rig) throw new Error('Blender 返回的 GLB 未包含有效骨骼');
+
+    activateUniversalRig(rig, keepName);
+    const rep = res.report || {};
+    const mName = rep.method === 'blender_voxel_heat_transfer' ? '体素热扩散迁移' : (rep.method === 'blender_envelope_fallback' ? '包络权重' : '原生热扩散');
+    showToast(`✓ ${blenderStatus.label || 'Blender'} 蒙皮完成！(${mName} · ${rig.bones.length} 骨 · ${rep.elapsedMs || '?'}ms)`);
+    return { ok: true, method: rep.method || 'blender_heat', bones: rig.bones.length, elapsedMs: rep.elapsedMs, tracks: getAllJointTrackIds(), report: rep };
+  } catch (err) {
+    console.error('[BlenderAutoRig]', err);
+    showToast('⚠ Blender 蒙皮失败：' + (err?.message || err));
+    return { ok: false, error: String(err?.message || err) };
+  } finally {
+    blenderRigBusy = false;
+    btn.disabled = false; fastBtn.disabled = false;
+    updateBlenderBtnUI();
+  }
+}
+
+// Import FBX / GLB / GLTF / OBJ
+async function importModelBuffer(arrayBuffer, fileName, ext) {
+  setPlaying(false);
+  const lowExt = (ext || fileName.slice(fileName.lastIndexOf('.'))).toLowerCase();
+  let loadedObj;
+  if (lowExt === '.obj') {
+    loadedObj = new OBJLoader().parse(new TextDecoder().decode(arrayBuffer));
+    loadedObj.traverse(o => { if (o.isMesh && !o.material) o.material = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.65 }); });
+  } else if (lowExt === '.fbx') {
+    loadedObj = new FBXLoader().parse(arrayBuffer, '');
+  } else {
+    const gltf = await new Promise((ok, bad) => new GLTFLoader().parse(arrayBuffer, '', ok, bad));
+    loadedObj = gltf.scene;
+  }
+
+  clearCustomModel();
+  const wrap = new THREE.Group();
+  wrap.name = fileName.replace(/\.[^.]+$/, '');
+  loadedObj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+  wrap.add(loadedObj); scene.add(wrap); wrap.updateMatrixWorld(true);
+
+  const rawBox = new THREE.Box3().setFromObject(wrap);
+  const maxDim = Math.max(...rawBox.getSize(new THREE.Vector3()).toArray(), 0.001);
+  loadedObj.scale.multiplyScalar(1.75 / maxDim); wrap.updateMatrixWorld(true);
+  const scBox = new THREE.Box3().setFromObject(wrap), scC = scBox.getCenter(new THREE.Vector3());
+  loadedObj.position.set(-scC.x, groundY - scBox.min.y, -scC.z); wrap.updateMatrixWorld(true);
+
+  customRoot = wrap; customRootRestY = wrap.position.y;
+  customBox = new THREE.Box3().setFromObject(customRoot);
+  modelSize = customBox.getSize(new THREE.Vector3()); modelCenter = customBox.getCenter(new THREE.Vector3());
+  currentModelName = wrap.name;
+  if (eyeModel) eyeModel.visible = false; eyeGizmoGroup.visible = false;
+  setCam('default');
+
+  const existing = discoverExistingRig(customRoot);
+  if (existing) {
+    activateUniversalRig(existing, currentModelName);
+    showToast(`✓ 已导入带骨骼模型「${currentModelName}」(${existing.bones.length} 根骨骼)`);
+    return { ok: true, model: currentModelName, rigged: true, bones: existing.bones.length };
+  }
+  rigMode = 'universal'; rebuildJointUI(); enterPinMode('humanoid');
+  showToast(`检测到静态白模「${currentModelName}」，已开启一键绑骨向导`);
+  return { ok: true, model: currentModelName, rigged: false, pinMode: true };
+}
+
+// =========================================================================
+// PROJECT SERIALIZATION (Multi-Track JSON + Backward Compatible!)
+// =========================================================================
+function buildProjectObj() {
+  const skillName = ($('skill-name').value || '动画').trim();
+  const tracksOut = {};
+  for (const tid of getAllJointTrackIds()) {
+    const m = getJointMeta(tid);
+    tracksOut[tid] = {
+      label: m?.label || tid,
+      muted: !!trackMuted[tid],
+      keyframes: (jointTracks[tid] || []).map(kf => ({
+        time_sec: Number(kf.t.toFixed(2)),
+        frame_24fps: Math.round(kf.t * 24) + 1,
+        label: kf.label || '',
+        ease: kf.ease || 'smooth',
+        ...(kf.pos ? { pos_three: kf.pos.map(v => Number(v.toFixed(3))), pos_blender: [Number(kf.pos[0].toFixed(3)), Number((-kf.pos[2]).toFixed(3)), Number(kf.pos[1].toFixed(3))] } : {}),
+        ...(tid === '__body__' ? { pitch_deg: kf.pitch || 0, yaw_deg: kf.yaw || 0, y_offset: kf.yOffset || 0, big_closed: !!kf.bigClosed, small_closed: !!kf.smallClosed, ...(kf.bigEyeBlinks && Object.keys(kf.bigEyeBlinks).length ? { per_eye_blink: kf.bigEyeBlinks } : {}) } : {}),
+        ...(kf.palm ? { palm: kf.palm } : {})
+      }))
+    };
+  }
+  return {
+    format: 'AnimEditor-MultiTrack-v2',
+    model: currentModelName, rig_mode: rigMode, skill_name: skillName, fps: 24,
+    timeline_len_sec: timelineLen, total_duration_sec: Number(getLoopEnd().toFixed(2)),
+    joint_tracks: tracksOut,
+    skill_events: {
+      telegraph_warnings: events.filter(e => e.type === 'warn').map(e => ({ start_sec: e.start, end_sec: e.end, radius_studs: e.radius, note: e.note })),
+      hitbox_windows:     events.filter(e => e.type === 'hit').map(e  => ({ start_sec: e.start, end_sec: e.end, radius_studs: e.radius, note: e.note })),
+      camera_shake_sfx:   events.filter(e => e.type === 'shk').map(e  => ({ start_sec: e.start, end_sec: e.end, note: e.note })),
+    }
+  };
+}
+
+function loadProjectJson(txt) {
+  const d = typeof txt === 'string' ? JSON.parse(txt) : txt;
+  pushHistory('加载工程');
+  $('skill-name').value = d.skill_name || '导入动画';
+  timelineLen = d.timeline_len_sec || Math.max(3, Math.ceil(d.total_duration_sec || 3));
+  ensureLenOption(timelineLen);
+  initEmptyTracks();
+
+  if (d.joint_tracks) {
+    // New v2 per-joint multi-track format
+    for (const [tid, tObj] of Object.entries(d.joint_tracks)) {
+      trackMuted[tid] = !!tObj.muted;
+      jointTracks[tid] = (tObj.keyframes || []).map(k => ({
+        id: idSeq++, t: k.time_sec || 0, label: k.label || '', ease: k.ease || 'smooth',
+        pos: k.pos_three ? [...k.pos_three] : (k.pos_blender ? [k.pos_blender[0], k.pos_blender[2], -k.pos_blender[1]] : undefined),
+        palm: k.palm, pitch: k.pitch_deg || 0, yaw: k.yaw_deg || 0, yOffset: k.y_offset || 0,
+        bigClosed: !!k.big_closed, smallClosed: !!k.small_closed,
+        bigEyeBlinks: k.per_eye_blink ? { ...k.per_eye_blink } : undefined
+      }));
+      sortTrack(tid);
+    }
+  } else if (Array.isArray(d.pose_keyframes)) {
+    // Backward compatibility with v1 .skill.json (like 眼球树_视频复刻待机.skill.json!)
+    for (const f of d.pose_keyframes) {
+      const t = f.time_sec || 0;
+      jointTracks['__body__'].push({
+        id: idSeq++, t, label: f.stage || '', ease: f.ease || 'smooth',
+        pitch: f.body?.pitch_deg || 0, yaw: f.body?.yaw_deg || 0, yOffset: 0,
+        bigClosed: !!f.eyes?.big_closed, smallClosed: !!f.eyes?.small_closed,
+        bigEyeBlinks: f.eyes?.per_eye_blink ? { ...f.eyes.per_eye_blink } : {}
+      });
+      for (const [hid, h] of Object.entries(f.hands || {})) {
+        if (!jointTracks[hid]) jointTracks[hid] = [];
+        const p3 = h.blender_xyz ? B2T(h.blender_xyz[0], h.blender_xyz[1], h.blender_xyz[2]).toArray() : [0, 0, 0];
+        jointTracks[hid].push({ id: idSeq++, t, label: f.stage || '', ease: f.ease || 'smooth', pos: p3, palm: h.palm || 'front' });
+      }
+    }
+    Object.keys(jointTracks).forEach(sortTrack);
+  }
+
+  events = [];
+  (d.skill_events?.telegraph_warnings || []).forEach(x => events.push({ id: idSeq++, type: 'warn', start: x.start_sec, end: x.end_sec, radius: x.radius_studs || 13, note: x.note || '预警红圈' }));
+  (d.skill_events?.hitbox_windows || []).forEach(x     => events.push({ id: idSeq++, type: 'hit',  start: x.start_sec, end: x.end_sec, radius: x.radius_studs || 14, note: x.note || '命中判定' }));
+  (d.skill_events?.camera_shake_sfx || []).forEach(x   => events.push({ id: idSeq++, type: 'shk',  start: x.start_sec, end: x.end_sec, radius: 12, note: x.note || '震屏音效' }));
+  sampleTimeline(0); renderTimeline();
+  return { ok: true, skillName: $('skill-name').value, tracks: Object.keys(jointTracks).length };
+}
+
+// =========================================================================
+// OPEN AI CO-CREATION API (window.SkillStudioAPI -> HTTP 127.0.0.1:18799)
+// =========================================================================
+async function execSingleAiCmd(c, fromBatch = false) {
+  if (!c || !c.cmd) return { ok: false, error: 'Missing cmd' };
+  const cmd = c.cmd;
+
+  if (cmd === 'undo') return { ok: doUndo() };
+  if (cmd === 'redo') return { ok: doRedo() };
+  if (cmd === 'play') { setPlaying(true); return { ok: true, playing: true }; }
+  if (cmd === 'pause') { setPlaying(false); return { ok: true, playing: false }; }
+  if (cmd === 'scrub') { setPlaying(false); sampleTimeline(Number(c.time) || 0); return { ok: true, playhead: playClock }; }
+  if (cmd === 'set_camera') { setCam(c.view || 'default', c.pos, c.target); return { ok: true }; }
+  if (cmd === 'screenshot') { renderer.render(scene, camera); return { ok: true, dataUrl: renderer.domElement.toDataURL('image/png') }; }
+
+  // Mutating commands auto-push Undo (once per batch or once per single command!)
+  if (!fromBatch) pushHistory(`AI:${cmd}`);
+
+  if (cmd === 'set_skill_name') {
+    $('skill-name').value = String(c.name || 'AI动画');
+    if (IS_NATIVE) window.chrome.webview.postMessage({ cmd: 'setTitle', title: $('skill-name').value });
+    return { ok: true, name: $('skill-name').value };
+  }
+  if (cmd === 'switch_builtin') {
+    if (c.kind === 'humanoid') switchToBuiltInHumanoid(); else switchToEyeTree();
+    return { ok: true, model: currentModelName, tracks: getAllJointTrackIds() };
+  }
+  if (cmd === 'auto_rig') {
+    if (!customRoot) return { ok: false, error: 'No custom model loaded' };
+    enterPinMode(c.template || 'humanoid');
+    if (c.engine === 'blender') return await commitBlenderAutoRig();
+    const rig = commitAutoRig();
+    return { ok: !!rig, bones: rig ? rig.bones.length : 0, tracks: getAllJointTrackIds() };
+  }
+  if (cmd === 'blender_auto_rig') {
+    if (!customRoot) return { ok: false, error: 'No custom model loaded' };
+    enterPinMode(c.template || 'humanoid');
+    if (c.pins && typeof c.pins === 'object') {
+      for (const [pid, xyz] of Object.entries(c.pins)) {
+        if (pinPositions[pid] && Array.isArray(xyz) && xyz.length === 3) pinPositions[pid].set(xyz[0], xyz[1], xyz[2]);
+      }
+      refreshPinVisuals();
+    }
+    return await commitBlenderAutoRig();
+  }
+  if (cmd === 'set_timeline_length') {
+    timelineLen = Math.max(1, Number(c.seconds) || 3); ensureLenOption(timelineLen); renderTimeline();
+    return { ok: true, timelineLen };
+  }
+  if (cmd === 'load_preset') {
+    setPlaying(false); setPresetPose(c.pose || 'idle', false);
+    return { ok: true, pose: c.pose };
+  }
+  if (cmd === 'set_body') {
+    setPlaying(false);
+    if (c.pitch !== undefined) pose.pitch = Number(c.pitch);
+    if (c.yaw !== undefined) pose.yaw = Number(c.yaw);
+    if (c.yOffset !== undefined) pose.yOffset = Number(c.yOffset);
+    if (c.bigClosed !== undefined) { pose.bigEyeBlinks = {}; pose.bigClosed = !!c.bigClosed; }
+    if (c.smallClosed !== undefined) pose.smallClosed = !!c.smallClosed;
+    if (c.per_eye_blink) pose.bigEyeBlinks = { ...c.per_eye_blink };
+    syncUI(); applyPose();
+    return { ok: true, pitch: pose.pitch, yaw: pose.yaw, yOffset: pose.yOffset };
+  }
+  if (cmd === 'set_joint') {
+    const id = c.joint || c.track;
+    if (!pose.targets[id]) return { ok: false, error: `Unknown joint: ${id}. Available: ${getJointIds().join(', ')}` };
+    setPlaying(false);
+    if (Array.isArray(c.pos) && c.pos.length === 3) pose.targets[id].set(c.pos[0], c.pos[1], c.pos[2]);
+    else if (Array.isArray(c.delta) && c.delta.length === 3) pose.targets[id].add(new THREE.Vector3(...c.delta));
+    if (c.palm) pose.palms[id] = c.palm;
+    selectedTrack = id; syncUI(); applyPose();
+    return { ok: true, joint: id, pos: pose.targets[id].toArray().map(n => Number(n.toFixed(3))) };
+  }
+  if (cmd === 'set_keyframe') {
+    const tid = c.track || selectedTrack;
+    if (!getAllJointTrackIds().includes(tid)) return { ok: false, error: `Unknown track: ${tid}. Available: ${getAllJointTrackIds().join(', ')}` };
+    const t = c.time !== undefined ? Number(c.time) : playClock;
+    if (t > timelineLen) { timelineLen = Math.ceil(t); ensureLenOption(timelineLen); }
+    const data = { ease: c.ease || 'smooth', label: c.label || '' };
+    if (tid === '__body__') {
+      data.pitch = c.pitch !== undefined ? Number(c.pitch) : pose.pitch;
+      data.yaw   = c.yaw   !== undefined ? Number(c.yaw)   : pose.yaw;
+      data.yOffset = c.yOffset !== undefined ? Number(c.yOffset) : pose.yOffset;
+      data.bigClosed = c.bigClosed !== undefined ? !!c.bigClosed : pose.bigClosed;
+      data.smallClosed = c.smallClosed !== undefined ? !!c.smallClosed : pose.smallClosed;
+      if (c.per_eye_blink) data.bigEyeBlinks = { ...c.per_eye_blink };
+    } else {
+      data.pos = Array.isArray(c.pos) ? c.pos.map(Number) : (pose.targets[tid] ? pose.targets[tid].toArray() : [0,0,0]);
+      if (c.palm) data.palm = c.palm;
+    }
+    const kf = upsertKeyframe(tid, t, data, true);
+    sampleTimeline(kf.t); renderTimeline();
+    return { ok: true, track: tid, id: kf.id, time: kf.t };
+  }
+  if (cmd === 'delete_keyframe') {
+    const tid = c.track; const arr = jointTracks[tid];
+    if (!arr) return { ok: false, error: 'Unknown track' };
+    const before = arr.length;
+    jointTracks[tid] = arr.filter(k => Math.abs(k.t - Number(c.time)) > 0.04 && k.id !== c.id);
+    sampleTimeline(playClock); renderTimeline();
+    return { ok: true, removed: before - jointTracks[tid].length };
+  }
+  if (cmd === 'clear_track') {
+    if (!jointTracks[c.track]) return { ok: false, error: 'Unknown track' };
+    jointTracks[c.track] = []; renderTimeline();
+    return { ok: true, track: c.track };
+  }
+  if (cmd === 'set_track_mute') {
+    trackMuted[c.track] = !!c.muted; sampleTimeline(playClock); renderTimeline();
+    return { ok: true, track: c.track, muted: trackMuted[c.track] };
+  }
+  if (cmd === 'key_all') {
+    keyAllTracksAt(c.time !== undefined ? Number(c.time) : playClock, c.label || 'AI姿势', c.ease || 'smooth', false);
+    return { ok: true, time: c.time ?? playClock };
+  }
+  if (cmd === 'add_event') {
+    const type = ['warn','hit','shk'].includes(c.type) ? c.type : 'warn';
+    const ev = { id: idSeq++, type, start: Number(c.start || 0), end: Number(c.end || 0.5), radius: Number(c.radius || 13), note: String(c.note || type) };
+    if (ev.end > timelineLen) { timelineLen = Math.ceil(ev.end); ensureLenOption(timelineLen); }
+    events.push(ev); selectedEvId = ev.id; renderTimeline(); updateLiveSkillFX(playClock);
+    return { ok: true, event: ev };
+  }
+  if (cmd === 'delete_event') {
+    events = events.filter(e => e.id !== Number(c.id)); renderTimeline(); return { ok: true };
+  }
+  if (cmd === 'clear_events') {
+    events = []; renderTimeline(); return { ok: true };
+  }
+  return { ok: false, error: `Unknown cmd: ${cmd}` };
+}
+
+window.SkillStudioAPI = {
+  getState() {
+    return {
+      ok: true, app: '动画编辑器', model: currentModelName, rigMode,
+      skillName: $('skill-name').value, playhead: Number(playClock.toFixed(2)),
+      timelineLen, playing: isPlaying, selectedTrack,
+      undoCount: undoStack.length, redoCount: redoStack.length,
+      body: { pitch: pose.pitch, yaw: pose.yaw, yOffset: pose.yOffset },
+      joints: getJointIds().map(id => {
+        const m = getJointMeta(id), p = pose.targets[id] || getRestPos(id);
+        return { id, label: m.label, role: m.role, pos: p.toArray().map(v => Number(v.toFixed(3))), restPos: getRestPos(id).toArray().map(v => Number(v.toFixed(3))) };
+      }),
+      tracks: Object.fromEntries(getAllJointTrackIds().map(tid => [tid, { label: getJointMeta(tid)?.label, muted: !!trackMuted[tid], keyframes: jointTracks[tid] || [] }])),
+      events
+    };
+  },
+  getDocs() {
+    return {
+      endpoints: {
+        'GET /api/health': '检查客户端在线状态与端口',
+        'GET /api/state': '读取当前模型、所有关节坐标、每条单关节轨道关键帧与事件轨',
+        'POST /api/exec': '执行单条指令 {cmd,...} 或批处理 {batch:[...]}，自动进入 Ctrl+Z 撤回栈'
+      },
+      commands: [
+        'switch_builtin { kind: "humanoid" | "eyetree" }',
+        'import_model { path: "D:\\\\path\\\\model.fbx|.glb|.obj" }',
+        'auto_rig { template: "humanoid" | "fourarm" | "creature", engine?: "fast" | "blender" }',
+        'blender_auto_rig { template: "humanoid" | "fourarm" | "creature", pins?: { Hips:[x,y,z], ... } }',
+        'set_joint { joint: "L_Hand", pos: [x,y,z] | delta: [dx,dy,dz] }',
+        'set_body { pitch, yaw, yOffset }',
+        'set_keyframe { track: "L_Hand"|"__body__", time: 0.8, pos:[x,y,z], ease:"smooth"|"hit"|"linear", label:"蓄力" }',
+        'delete_keyframe { track, time } / clear_track { track } / set_track_mute { track, muted }',
+        'key_all { time, label, ease }',
+        'add_event { type: "warn"|"hit"|"shk", start, end, radius, note } / clear_events',
+        'scrub { time } / play / pause / set_camera { view:"default"|"front"|"top" }',
+        'undo / redo / screenshot { path?: "out.png" } / export_glb { path: "out.glb" } / save_project { path } / load_project { path }'
+      ]
+    };
+  },
+  async exec(payload) {
+    if (Array.isArray(payload)) {
+      pushHistory(`AI批量操作(${payload.length}步)`);
+      const results = [];
+      for (const c of payload) results.push(await execSingleAiCmd(c, true));
+      showToast(`🤖 AI 已执行 ${payload.length} 条指令（Ctrl+Z 可撤回）`);
+      return { ok: results.every(r => r.ok !== false), results };
+    }
+    if (payload && Array.isArray(payload.batch)) {
+      pushHistory(`AI批量操作(${payload.batch.length}步)`);
+      const results = [];
+      for (const c of payload.batch) results.push(await execSingleAiCmd(c, true));
+      showToast(`🤖 AI 已执行 ${payload.batch.length} 条指令（Ctrl+Z 可撤回）`);
+      return { ok: results.every(r => r.ok !== false), results };
+    }
+    const r = await execSingleAiCmd(payload, false);
+    if (r.ok) showToast(`🤖 AI 执行：${payload.cmd}`);
+    return r;
+  },
+  async importModelPayload({ base64, fileName, ext }) {
+    const bin = atob(base64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return await importModelBuffer(u8.buffer, fileName, ext);
+  },
+  exportProject() { return buildProjectObj(); },
+  loadProjectJson(txt) { return loadProjectJson(txt); },
+  screenshot() { renderer.render(scene, camera); return { ok: true, dataUrl: renderer.domElement.toDataURL('image/png') }; },
+  async exportGlbBase64() {
+    const root = rigMode === 'eyetree' ? eyeModel : customRoot;
+    const bones = []; root.traverse(o => { if (o.isBone) bones.push(o); });
+    const savedT = playClock;
+    const buf = await exportAnimatedGLB(root, bones, $('skill-name').value || 'anim', getLoopEnd(), t => sampleTimeline(t));
+    sampleTimeline(savedT);
+    const u8 = new Uint8Array(buf); let bin = '';
+    for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return { ok: true, base64: btoa(bin), bytes: u8.length };
+  }
+};
+
+// =========================================================================
+// INITIAL LOAD (EyeTree + Studio Floor)
+// =========================================================================
+Promise.all([
+  fetch('./fx.json').then(r => r.ok ? r.json() : null).catch(() => null),
+  new Promise((ok, bad) => new GLTFLoader().load('./model.glb', ok, undefined, bad)),
+]).then(([fx, gltf]) => {
+  if (fx) FX = fx;
+  eyeModel = gltf.scene;
+  eyeModel.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+  scene.add(eyeModel); eyeModel.updateMatrixWorld(true);
+
+  arena1 = eyeModel.getObjectByName('Arena1'); arena2 = eyeModel.getObjectByName('Arena2');
+  if (arena2) arena2.visible = false;
+  eyeModel.traverse(o => { if (/^(Gift|Rocket|Pad)_\d+$/.test(o.name)) props1.push(o); });
+
+  const box = new THREE.Box3().setFromObject(eyeModel);
+  eyeSize.copy(box.getSize(new THREE.Vector3())); eyeCenter.copy(box.getCenter(new THREE.Vector3()));
+  modelSize.copy(eyeSize); modelCenter.copy(eyeCenter); groundY = box.min.y;
+
+  groundMesh = new THREE.Mesh(new THREE.CircleGeometry(eyeSize.y * 2.5, 64), new THREE.MeshStandardMaterial({ color: 0x1a1d26, roughness: 0.95 }));
+  groundMesh.rotation.x = -Math.PI / 2; groundMesh.position.y = groundY; groundMesh.receiveShadow = true; scene.add(groundMesh);
+  gridMesh = new THREE.GridHelper(eyeSize.y * 4.5, 24, 0x3b4052, 0x242834); gridMesh.position.y = groundY + 0.001; scene.add(gridMesh);
+
+  eyeSkeleton = new THREE.SkeletonHelper(eyeModel); eyeSkeleton.visible = false; scene.add(eyeSkeleton);
+  eyeBodyBone = eyeModel.getObjectByName('Body');
+  eyeBodyRestQ.copy(eyeBodyBone.quaternion); eyeBodyRestPos.copy(eyeBodyBone.position);
+
+  eyeModel.traverse(o => {
+    if (o.isBone && (o.name.startsWith('LidU_') || o.name.startsWith('LidD_'))) {
+      const m = o.name.match(/(Big_\d+|Small_\d+)/);
+      lidRig.push({ bone: o, restQ: o.quaternion.clone(), big: o.name.includes('Big'), isUpper: o.name.startsWith('LidU_'), eyeId: m ? m[1] : null });
+    }
+  });
+
+  for (const name of EYETREE_ARMS) {
+    const bones = [1,2,3,4,5].map(i => eyeModel.getObjectByName(`${name}_${i}`));
+    const hand = eyeModel.getObjectByName(`${name}_Hand`);
+    const shoulderLocal = bones[0].position.clone();
+    const palmLocal = FWD.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()).invert());
+    palmLocal.addScaledVector(UP, -palmLocal.dot(UP)).normalize();
+    const meta = EYETREE_META[name];
+    const handle = new THREE.Mesh(new THREE.SphereGeometry(0.052, 20, 16), new THREE.MeshStandardMaterial({ color: meta.color, emissive: meta.color, emissiveIntensity: 0.55, roughness: 0.25, transparent: true, opacity: 0.92 }));
+    handle.userData = { arm: name }; handle.renderOrder = 15;
+    const ringHalo = new THREE.Mesh(new THREE.RingGeometry(0.068, 0.084, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthTest: false }));
+    ringHalo.renderOrder = 16; handle.add(ringHalo);
+    eyeGizmoGroup.add(handle); eyePickables.push(handle);
+
+    const ringMarker = new THREE.Group();
+    const ringFill = new THREE.Mesh(new THREE.CircleGeometry(0.145, 36), new THREE.MeshBasicMaterial({ color: 0xff3b30, side: THREE.DoubleSide, transparent: true, opacity: 0.28, depthWrite: false }));
+    const ringEdge = new THREE.Mesh(new THREE.RingGeometry(0.122, 0.155, 36), new THREE.MeshBasicMaterial({ color: 0xff453a, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }));
+    ringFill.rotation.x = ringEdge.rotation.x = -Math.PI / 2; ringFill.renderOrder = ringEdge.renderOrder = 12;
+    ringMarker.add(ringFill, ringEdge); ringMarker.visible = false; scene.add(ringMarker);
+
+    const shockRing = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.165, 36), new THREE.MeshBasicMaterial({ color: 0xffcc00, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }));
+    shockRing.rotation.x = -Math.PI / 2; shockRing.renderOrder = 14; shockRing.visible = false; scene.add(shockRing);
+
+    armRig[name] = { bones, hand, shoulderLocal, palmLocal, handle, ringHalo, ringMarker, ringFill, ringEdge, shockRing };
+    pose.targets[name] = getRestPos(name);
+    pose.palms[name] = 'front';
+  }
+
+  setCam('default');
+  rebuildJointUI();
+  buildStarterTracks();
+  $('loading').classList.add('hide');
+});
+
+// =========================================================================
+// ALL UI & KEYBOARD WIRING (Ctrl+Z / Ctrl+Y / Ctrl+S / Ctrl+O / K / Space)
+// =========================================================================
+$('btn-undo').onclick = doUndo;
+$('btn-redo').onclick = doRedo;
+$('model-sel').onchange = () => { if ($('model-sel').value === 'humanoid') switchToBuiltInHumanoid(); else switchToEyeTree(); };
+$('btn-import-model').onclick = () => { if (IS_NATIVE) window.chrome.webview.postMessage({ cmd: 'openModel' }); else $('model-in').click(); };
+$('model-in').onchange = async e => { const f = e.target.files?.[0]; if (!f) return; importModelBuffer(await f.arrayBuffer(), f.name); e.target.value = ''; };
+vpEl.addEventListener('dragover', e => { e.preventDefault(); vpEl.classList.add('drag-over'); });
+vpEl.addEventListener('dragleave', () => vpEl.classList.remove('drag-over'));
+vpEl.addEventListener('drop', async e => {
+  e.preventDefault(); vpEl.classList.remove('drag-over');
+  const f = e.dataTransfer?.files?.[0]; if (!f || !/\.(fbx|glb|gltf|obj)$/i.test(f.name)) return;
+  importModelBuffer(await f.arrayBuffer(), f.name);
+});
+
+$('btn-autorig').onclick = () => enterPinMode(pinTpl);
+document.querySelectorAll('[data-rigtpl]').forEach(b => b.onclick = () => enterPinMode(b.dataset.rigtpl));
+$('btn-pin-mirror').onclick = () => { pinMirror = !pinMirror; $('btn-pin-mirror').textContent = pinMirror ? '镜像 开' : '镜像 关'; $('btn-pin-mirror').classList.toggle('on', pinMirror); };
+$('btn-blender-rig').onclick = () => commitBlenderAutoRig();
+$('btn-commit-rig').onclick = commitAutoRig;
+$('btn-cancel-rig').onclick = () => { exitPinMode(); if (!universalRig) switchToEyeTree(); };
+
+document.querySelectorAll('[data-pose]').forEach(b => b.onclick = () => { setPlaying(false); setPresetPose(b.dataset.pose, true); });
+document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => setCam(b.dataset.cam));
+$('btn-grid').onclick = () => { showGrid = !showGrid; if (gridMesh) gridMesh.visible = showGrid; $('btn-grid').classList.toggle('on', showGrid); };
+$('btn-bones').onclick = () => { const sk = rigMode === 'eyetree' ? eyeSkeleton : customSkeleton; if (!sk) return; sk.visible = !sk.visible; $('btn-bones').classList.toggle('on', sk.visible); };
+$('btn-gizmo').onclick = () => {
+  showGizmos = !showGizmos;
+  eyeGizmoGroup.visible = showGizmos && rigMode === 'eyetree';
+  uGizmoGroup.visible = showGizmos && rigMode === 'universal' && !pinMode;
+  axisGroup.visible = showGizmos && !pinMode && selectedTrack !== '__body__';
+  $('btn-gizmo').classList.toggle('on', showGizmos);
+};
+$('btn-arena').onclick = () => {
+  showArena = !showArena; if (arena1) arena1.visible = showArena; props1.forEach(p => p.visible = showArena);
+  $('btn-arena').textContent = showArena ? '环形参考场地 开' : '环形参考场地 关';
+  $('btn-arena').classList.toggle('on', showArena); applyPose();
+};
+$('palm-btns').querySelectorAll('[data-palm]').forEach(b => b.onclick = () => {
+  if (!pose.targets[selectedTrack]) return;
+  pushHistory('改掌心朝向'); setPlaying(false); pose.palms[selectedTrack] = b.dataset.palm; syncUI(); applyPose();
+});
+$('btn-snap-ground').onclick = () => {
+  if (!pose.targets[selectedTrack]) return;
+  pushHistory('吸附位置'); setPlaying(false);
+  if (rigMode === 'eyetree') { const rc = worldToRing(pose.targets[selectedTrack]); pose.targets[selectedTrack].copy(ringToWorld(rc.az, THREE.MathUtils.clamp(rc.r, 44, 60), 3)); pose.palms[selectedTrack] = 'down'; }
+  else pose.targets[selectedTrack].y = groundY + 0.08;
+  syncUI(); applyPose();
+};
+$('btn-mirror').onclick = () => {
+  const m = getJointMeta(selectedTrack); if (!m?.mirror || !pose.targets[selectedTrack] || !pose.targets[m.mirror]) return;
+  pushHistory('镜像关节'); setPlaying(false);
+  const s = pose.targets[selectedTrack]; pose.targets[m.mirror].set(-s.x, s.y, s.z);
+  if (rigMode === 'eyetree') pose.palms[m.mirror] = pose.palms[selectedTrack];
+  applyPose();
+};
+
+// Direct XYZ numeric editing with Undo!
+for (const [elId, axis] of [['in-x','x'],['in-y','y'],['in-z','z']]) {
+  $(elId).onchange = () => {
+    if (!pose.targets[selectedTrack]) return;
+    pushHistory(`调整坐标 ${axis.toUpperCase()}`);
+    pose.targets[selectedTrack][axis] = parseFloat($(elId).value) || 0;
+    applyPose();
+  };
+}
+$('btn-key-sel').onclick = () => { setPlaying(false); keySingleTrackAtPlayhead(selectedTrack); };
+$('btn-key-cur').onclick = () => { setPlaying(false); keySingleTrackAtPlayhead(selectedTrack); };
+$('btn-key-all').onclick = () => { setPlaying(false); keyAllTracksAt(playClock, '姿势', 'smooth', true); };
+$('btn-reset-joint').onclick = () => {
+  if (!pose.targets[selectedTrack]) return;
+  pushHistory('复位关节'); pose.targets[selectedTrack].copy(getRestPos(selectedTrack)); applyPose();
+};
+
+let sliderPreSnap = null;
+for (const [id, prop, fmt] of [['sl-pitch','pitch',v=>v+'°'],['sl-yaw','yaw',v=>v+'°'],['sl-yoff','yOffset',v=>(v>=0?'+':'')+v.toFixed(2)+'m']]) {
+  $(id).onpointerdown = () => { sliderPreSnap = captureSnapshot('调整躯干'); };
+  $(id).oninput = e => { setPlaying(false); pose[prop] = parseFloat(e.target.value); $(id.replace('sl-','val-')).textContent = fmt(pose[prop]); applyPose(); };
+  $(id).onchange = () => { if (sliderPreSnap) { undoStack.push(sliderPreSnap); redoStack = []; updateUndoUI(); sliderPreSnap = null; } };
+}
+$('btn-big-lids').onclick   = () => { pushHistory('大眼开闭'); setPlaying(false); pose.bigEyeBlinks = {}; pose.bigClosed = !pose.bigClosed; syncUI(); applyPose(); };
+$('btn-small-lids').onclick = () => { pushHistory('小眼开闭'); setPlaying(false); pose.smallClosed = !pose.smallClosed; syncUI(); applyPose(); };
+
+// Keyframe & Event Inspector
+document.querySelectorAll('#stage-tags .stag').forEach(b => b.onclick = () => {
+  if (!selectedKf) return;
+  const kf = (jointTracks[selectedKf.trackId] || []).find(k => k.id === selectedKf.kfId);
+  if (kf) { pushHistory('改阶段标记'); kf.label = b.dataset.st; renderTimeline(); }
+});
+$('kf-ease').onchange = () => {
+  if (!selectedKf) return;
+  const kf = (jointTracks[selectedKf.trackId] || []).find(k => k.id === selectedKf.kfId);
+  if (kf) { pushHistory('改缓动曲线'); kf.ease = $('kf-ease').value; renderTimeline(); }
+};
+$('btn-del-kf').onclick = () => {
+  if (!selectedKf) return;
+  pushHistory('删除关键帧');
+  jointTracks[selectedKf.trackId] = (jointTracks[selectedKf.trackId] || []).filter(k => k.id !== selectedKf.kfId);
+  selectedKf = null; sampleTimeline(playClock); renderTimeline();
+};
+$('sl-ev-s').oninput = e => { const ev = events.find(x => x.id === selectedEvId); if (!ev) return; ev.start = Math.min(parseFloat(e.target.value), ev.end - 0.1); renderTimeline(); updateLiveSkillFX(playClock); };
+$('sl-ev-e').oninput = e => { const ev = events.find(x => x.id === selectedEvId); if (!ev) return; ev.end = Math.max(parseFloat(e.target.value), ev.start + 0.1); renderTimeline(); updateLiveSkillFX(playClock); };
+$('sl-ev-r').oninput = e => { const ev = events.find(x => x.id === selectedEvId); if (!ev) return; ev.radius = parseInt(e.target.value, 10); renderTimeline(); updateLiveSkillFX(playClock); };
+$('ev-note').oninput = e => { const ev = events.find(x => x.id === selectedEvId); if (!ev) return; ev.note = e.target.value; renderTimeline(); };
+$('btn-del-ev').onclick = () => { if (!selectedEvId) return; pushHistory('删除事件'); events = events.filter(x => x.id !== selectedEvId); selectedEvId = null; renderTimeline(); updateLiveSkillFX(playClock); };
+
+$('play-btn').onclick = () => setPlaying(!isPlaying);
+$('btn-prev-f').onclick = () => { setPlaying(false); sampleTimeline(Math.max(0, playClock - 1 / 24)); };
+$('btn-next-f').onclick = () => { setPlaying(false); sampleTimeline(Math.min(timelineLen, playClock + 1 / 24)); };
+$('tl-len-sel').onchange = () => { pushHistory('调整总时长'); timelineLen = parseFloat($('tl-len-sel').value); playClock = Math.min(playClock, timelineLen); renderTimeline(); };
+
+// Keyboard Shortcuts (Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+O, Space, Arrows, K)
+addEventListener('keydown', e => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); return; }
+  if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return; }
+  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); $('btn-save-proj').click(); return; }
+  if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); $('btn-open-proj').click(); return; }
+  if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!isPlaying); }
+  else if (e.code === 'ArrowLeft')  { e.preventDefault(); setPlaying(false); sampleTimeline(Math.max(0, playClock - 1 / 24)); }
+  else if (e.code === 'ArrowRight') { e.preventDefault(); setPlaying(false); sampleTimeline(Math.min(timelineLen, playClock + 1 / 24)); }
+  else if (e.key.toLowerCase() === 'k') { e.preventDefault(); setPlaying(false); keyAllTracksAt(playClock, '姿势', 'smooth', true); }
+});
+
+// Native Win32 Bridge Events
+if (IS_NATIVE) {
+  addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('dragover', e => { if (!e.target.closest('#mc-stage') && !e.target.closest('#viewport')) e.preventDefault(); });
+  addEventListener('drop', e => { if (!e.target.closest('#mc-stage') && !e.target.closest('#viewport')) e.preventDefault(); });
+  window.chrome.webview.addEventListener('message', e => {
+    const m = e.data; if (!m || !m.evt) return;
+    if (m.evt === 'aiReady') { aiServerUrl = m.url; $('ai-url-lbl').textContent = m.url; }
+    else if (m.evt === 'blenderStatus') { blenderStatus = { available: !!m.available, path: m.path || '', label: m.label || '' }; updateBlenderBtnUI(); }
+    else if (m.evt === 'blenderRigDone' && m.reqId) { const cb = pendingBlenderReqs.get(m.reqId); if (cb) { pendingBlenderReqs.delete(m.reqId); cb(m); } }
+    else if (m.evt === 'saved') showToast(`✓ 已保存工程：${m.fileName}`);
+    else if (m.evt === 'exported') showToast(`✓ 已导出文档：${m.fileName}`);
+    else if (m.evt === 'glbSaved') showToast(`✓ 动画 GLB 已导出：${m.fileName}`);
+    else if (m.evt === 'opened' && m.content) { loadProjectJson(m.content); showToast(`✓ 已打开工程：${m.fileName}`); }
+    else if (m.evt === 'modelOpened' && m.base64) { window.SkillStudioAPI.importModelPayload(m); }
+    else if (m.evt === 'error') showToast(`⚠ ${m.message}`);
+  });
+}
+
+// Save / Open / Export GLB / Export AI Spec
+$('btn-save-proj').onclick = () => {
+  const obj = buildProjectObj(), txt = JSON.stringify(obj, null, 2);
+  if (IS_NATIVE) { window.chrome.webview.postMessage({ cmd: 'saveProject', suggestedName: obj.skill_name, content: txt, saveAs: false }); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = `${obj.skill_name}.skill.json`; a.click();
+};
+$('btn-open-proj').onclick = () => { if (IS_NATIVE) window.chrome.webview.postMessage({ cmd: 'openProject' }); else $('file-in').click(); };
+$('file-in').onchange = e => { const f = e.target.files?.[0]; if (f) f.text().then(loadProjectJson); e.target.value = ''; };
+
+$('btn-export-glb').onclick = async () => {
+  setPlaying(false); showToast('正在烘焙 24fps 骨骼动画并导出 GLB...');
+  try {
+    const res = await window.SkillStudioAPI.exportGlbBase64();
+    const skillName = ($('skill-name').value || 'anim').trim();
+    const fileBase = skillName.startsWith(currentModelName) ? skillName : `${currentModelName}_${skillName}`;
+    if (IS_NATIVE) { window.chrome.webview.postMessage({ cmd: 'saveBinary', suggestedName: fileBase, base64: res.base64 }); return; }
+    const bin = atob(res.base64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: 'model/gltf-binary' })); a.download = `${fileBase}.glb`; a.click();
+    showToast(`✓ 已导出动画 GLB：${fileBase}.glb`);
+  } catch (err) { showToast('⚠ 导出 GLB 失败：' + (err?.message || err)); }
+};
+
+$('btn-export').onclick = () => {
+  setPlaying(false);
+  const obj = buildProjectObj();
+  $('export-text').value = `以下是我在「动画编辑器」中制作的多轨单关节技能动画数据（模型：${obj.model}，技能：${obj.skill_name}），请据此生成/精修动作脚本：\n\n\`\`\`json\n${JSON.stringify(obj, null, 2)}\n\`\`\``;
+  $('export-modal').classList.add('open');
+};
+$('btn-close-export').onclick = () => $('export-modal').classList.remove('open');
+$('export-modal').onclick = e => { if (e.target === $('export-modal')) $('export-modal').classList.remove('open'); };
+function copyText(txt, btnEl, okLabel, origLabel) {
+  const done = () => { btnEl.textContent = okLabel; setTimeout(() => btnEl.textContent = origLabel, 1800); };
+  if (IS_NATIVE) { window.chrome.webview.postMessage({ cmd: 'copyClipboard', text: txt }); done(); return; }
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(done).catch(() => { done(); }); else done();
+}
+$('btn-copy-ai').onclick = () => copyText($('export-text').value, $('btn-copy-ai'), '已复制 ✓', '一键复制给 AI');
+$('btn-dl-txt').onclick = () => {
+  const txt = $('export-text').value, name = ($('skill-name').value || 'anim').trim();
+  if (IS_NATIVE) { window.chrome.webview.postMessage({ cmd: 'exportText', suggestedName: name, content: txt }); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = `${name}_AI.txt`; a.click();
+};
+
+// AI Co-Creation Modal
+$('btn-ai-cowork').onclick = () => $('ai-modal').classList.add('open');
+$('btn-close-ai').onclick = () => $('ai-modal').classList.remove('open');
+$('ai-modal').onclick = e => { if (e.target === $('ai-modal')) $('ai-modal').classList.remove('open'); };
+$('btn-copy-ai-guide').onclick = () => {
+  const st = window.SkillStudioAPI.getState();
+  const guide = `我现在打开了本地「动画编辑器」，你可以直接通过 HTTP 接口与我共同创作 3D 动作与技能（所有改动我都可 Ctrl+Z 撤回）：\n\n- 查看当前模型/关节/全部轨道状态：GET ${aiServerUrl}/api/state\n- 查看完整指令集文档：GET ${aiServerUrl}/api/docs\n- 实时操控编辑器（单条或 batch 数组）：POST ${aiServerUrl}/api/exec\n\n当前模型：${st.model}\n可用独立关节轨道：${Object.keys(st.tracks).map(k => `${k}(${st.tracks[k].label})`).join('、')}\n\n示例指令：\n{\n  "batch": [\n    { "cmd": "set_keyframe", "track": "${getJointIds()[0] || 'L_Hand'}", "time": 0.5, "pos": [-0.48, 0.52, 0.30], "label": "蓄力" },\n    { "cmd": "set_keyframe", "track": "${getJointIds()[0] || 'L_Hand'}", "time": 0.9, "pos": [-0.36, -0.10, 0.55], "ease": "hit", "label": "砸地" },\n    { "cmd": "add_event", "type": "warn", "start": 0.25, "end": 0.9, "radius": 14, "note": "AI预警红圈" }\n  ]\n}`;
+  copyText(guide, $('btn-copy-ai-guide'), '已复制给 AI ✓', '📋 复制 AI 接入说明书');
+};
+$('btn-ai-fill-demo').onclick = () => {
+  const j0 = getJointIds()[0] || 'Arm_L_Upper', j1 = getJointIds()[1] || j0;
+  const r0 = getRestPos(j0), r1 = getRestPos(j1);
+  $('ai-cmd-in').value = JSON.stringify({
+    batch: [
+      { cmd: 'set_skill_name', name: 'AI连招演示' },
+      { cmd: 'set_keyframe', track: j0, time: 0.45, pos: [Number(r0.x.toFixed(2)), Number((r0.y + 0.38).toFixed(2)), Number((r0.z + 0.15).toFixed(2))], label: '左蓄力' },
+      { cmd: 'set_keyframe', track: j0, time: 0.80, pos: [Number((r0.x * 0.7).toFixed(2)), Number((groundY + 0.16).toFixed(2)), 0.55], ease: 'hit', label: '左重击' },
+      { cmd: 'set_keyframe', track: j1, time: 1.05, pos: [Number(r1.x.toFixed(2)), Number((r1.y + 0.42).toFixed(2)), Number((r1.z + 0.15).toFixed(2))], label: '右蓄力' },
+      { cmd: 'set_keyframe', track: j1, time: 1.40, pos: [Number((r1.x * 0.7).toFixed(2)), Number((groundY + 0.16).toFixed(2)), 0.55], ease: 'hit', label: '右连拍' },
+      { cmd: 'add_event', type: 'hit', start: 0.80, end: 1.00, radius: 13, note: '第一段命中' },
+      { cmd: 'add_event', type: 'hit', start: 1.40, end: 1.60, radius: 15, note: '第二段终结' }
+    ]
+  }, null, 2);
+};
+$('btn-ai-run').onclick = async () => {
+  try {
+    const payload = JSON.parse($('ai-cmd-in').value);
+    const res = await window.SkillStudioAPI.exec(payload);
+    $('ai-exec-res').textContent = res.ok ? '✓ 执行成功！按空格预览，不满意可随时 Ctrl+Z 撤回' : ('⚠ 部分失败：' + JSON.stringify(res));
+    if (res.ok) setTimeout(() => $('ai-modal').classList.remove('open'), 450);
+  } catch (err) { $('ai-exec-res').textContent = '⚠ JSON 格式错误：' + err.message; }
+};
+
+// =========================================================================
+// OFFLINE VIDEO & WEBCAM MOCAP (Writes directly into Per-Joint Tracks!)
+// =========================================================================
+let poseAI = null, mpTs = 100, mcMirror = true, mcAutoFx = true, mcVidUrl = null;
+let camStream = null, camRaf = 0, camRec = null, camRecEnd = 0, camPrevU = null;
+const POSE_LINKS = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[0,11],[0,12]];
+
+async function ensurePoseAI(cb) {
+  if (poseAI) return poseAI;
+  if (cb) cb('加载本地离线 3D 骨骼模型（MediaPipe 5.6MB）...');
+  const mp = await import('./lib/mediapipe/vision_bundle.mjs');
+  const vision = await mp.FilesetResolver.forVisionTasks('./lib/mediapipe/wasm');
+  const o = d => ({ baseOptions: { modelAssetPath: './lib/mediapipe/pose_landmarker_lite.task', delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.35, minPosePresenceConfidence: 0.35, minTrackingConfidence: 0.35 });
+  try { poseAI = await mp.PoseLandmarker.createFromOptions(vision, o('GPU')); } catch (_) { poseAI = await mp.PoseLandmarker.createFromOptions(vision, o('CPU')); }
+  return poseAI;
+}
+function drawSkel2D(cvs, lm) {
+  const ctx = cvs.getContext('2d'); ctx.clearRect(0, 0, cvs.width, cvs.height);
+  if (!lm?.length) return;
+  const w = cvs.width, h = cvs.height; ctx.lineWidth = Math.max(2.5, w * 0.005); ctx.strokeStyle = '#30d158';
+  ctx.beginPath();
+  for (const [a, b] of POSE_LINKS) if (lm[a] && lm[b]) { ctx.moveTo(lm[a].x * w, lm[a].y * h); ctx.lineTo(lm[b].x * w, lm[b].y * h); }
+  ctx.stroke();
+  for (const [idx, col] of [[15,'#ffd60a'],[16,'#ff453a'],[13,'#93c5fd'],[14,'#93c5fd']]) if (lm[idx]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(lm[idx].x * w, lm[idx].y * h, 6, 0, Math.PI * 2); ctx.fill(); }
+}
+function retargetHuman(wlm, prevU, amp, lowerMode, mirror) {
+  const L11 = wlm[11], L12 = wlm[12], L15 = wlm[15], L16 = wlm[16], L23 = wlm[23], L24 = wlm[24];
+  const shMid = { x: (L11.x + L12.x) * 0.5, y: (L11.y + L12.y) * 0.5, z: (L11.z + L12.z) * 0.5 };
+  const hipMid = { x: (L23.x + L24.x) * 0.5, y: (L23.y + L24.y) * 0.5, z: (L23.z + L24.z) * 0.5 };
+  const shW = Math.max(0.22, Math.hypot(L11.x - L12.x, L11.y - L12.y));
+  const pitch = Math.round(THREE.MathUtils.clamp((-(shMid.z - hipMid.z) / Math.max(0.22, hipMid.y - shMid.y)) * 48 * amp, -22, 32));
+  const yaw = Math.round(THREE.MathUtils.clamp(Math.atan2(L11.z - L12.z, Math.abs(L11.x - L12.x) + 0.14) * 58 * (mirror ? -1 : 1), -60, 60));
+  const wL = mirror ? L16 : L15, wR = mirror ? L15 : L16;
+  const shY = rigMode === 'eyetree' ? 0.08 : (customBox ? customBox.min.y + customBox.getSize(new THREE.Vector3()).y * 0.72 : 0.25);
+  const sc = rigMode === 'eyetree' ? 0.38 : (customBox ? customBox.getSize(new THREE.Vector3()).y * 0.24 : 0.36);
+  const mapW = w => new THREE.Vector3(
+    THREE.MathUtils.clamp(((w.x - shMid.x) / shW) * (mirror ? 1 : -1) * sc * 1.15 * amp, -1.15, 1.15),
+    THREE.MathUtils.clamp(shY - ((w.y - shMid.y) / shW) * sc * amp, groundY + 0.1, groundY + 2.0),
+    THREE.MathUtils.clamp(0.18 - ((w.z - shMid.z) / shW) * sc * amp, -0.4, 0.95)
+  );
+  const pL = mapW(wL), pR = mapW(wR), targets = {}, palms = {};
+  for (const id of getJointIds()) {
+    const m = getJointMeta(id);
+    if (m.role === 'L_Hand') targets[id] = pL.clone();
+    else if (m.role === 'R_Hand') targets[id] = pR.clone();
+    else if (m.role === 'L_Low') { const s = lowerMode === 'sync' ? pL : (lowerMode === 'follow' ? (prevU?.L || pL) : getRestPos(id)); targets[id] = lowerMode === 'guard' ? getRestPos(id) : new THREE.Vector3(s.x * 1.05, Math.max(FX.ring_z + 0.04, s.y - 0.18), s.z); }
+    else if (m.role === 'R_Low') { const s = lowerMode === 'sync' ? pR : (lowerMode === 'follow' ? (prevU?.R || pR) : getRestPos(id)); targets[id] = lowerMode === 'guard' ? getRestPos(id) : new THREE.Vector3(s.x * 1.05, Math.max(FX.ring_z + 0.04, s.y - 0.18), s.z); }
+    else targets[id] = getRestPos(id);
+    palms[id] = (rigMode === 'eyetree' && targets[id].y < FX.ring_z + 0.12) ? 'down' : 'front';
+  }
+  return { pitch, yaw, yOffset: 0, bigClosed: false, smallClosed: false, bigEyeBlinks: {}, targets, palms, upperRef: { L: pL.clone(), R: pR.clone() } };
+}
+
+function commitMocapFrames(frames, title) {
+  if (!frames.length) return;
+  pushHistory('视频动捕写入轨道');
+  const tot = Math.max(1, Math.ceil(frames[frames.length - 1].t));
+  timelineLen = Math.max(2, tot); ensureLenOption(timelineLen);
+  $('skill-name').value = title;
+  initEmptyTracks(); events = [];
+
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i];
+    jointTracks['__body__'].push({ id: idSeq++, t: Number(f.t.toFixed(2)), label: i === 0 ? '起手' : (i === frames.length - 1 ? '收招' : ''), ease: 'smooth', pitch: f.pitch, yaw: f.yaw, yOffset: 0, bigClosed: f.bigClosed, smallClosed: f.smallClosed, bigEyeBlinks: { ...(f.bigEyeBlinks || {}) } });
+    for (const id of getJointIds()) {
+      if (!f.targets[id]) continue;
+      jointTracks[id].push({ id: idSeq++, t: Number(f.t.toFixed(2)), label: '', ease: 'smooth', pos: f.targets[id].toArray(), palm: f.palms?.[id] || 'front' });
+    }
+  }
+  sampleTimeline(0); renderTimeline(); setPlaying(true);
+}
+
+const mcVid = $('mc-vid'), mcCvs = $('mc-cvs'), mcStage = $('mc-stage');
+function loadVidUrl(url, name) {
+  mcVid.src = url;
+  mcVid.onloadedmetadata = () => {
+    mcStage.classList.add('has-vid');
+    const dur = Math.max(0.5, mcVid.duration || 3);
+    $('mc-s').max = $('mc-e').max = String(dur.toFixed(1)); $('mc-s').value = '0'; $('mc-s-lbl').textContent = '0.0s';
+    const defE = $('mc-engine').value === 'eyetree-cv' ? Math.min(dur, 9.5) : Math.min(dur, 4.0);
+    $('mc-e').value = String(defE.toFixed(1)); $('mc-e-lbl').textContent = defE.toFixed(1) + 's';
+    $('mc-trim').style.opacity = '1'; $('mc-trim').style.pointerEvents = 'auto'; $('btn-mc-run').disabled = false;
+    $('mc-status').textContent = `已加载「${name}」(${dur.toFixed(1)}s)`;
+    mcCvs.width = mcVid.videoWidth || 640; mcCvs.height = mcVid.videoHeight || 360; mcVid.currentTime = 0.05;
+  };
+}
+$('btn-mocap').onclick = () => { setPlaying(false); $('mocap-modal').classList.add('open'); };
+$('btn-close-mc').onclick = () => { mcVid.pause(); $('mocap-modal').classList.remove('open'); };
+$('mocap-modal').onclick = e => { if (e.target === $('mocap-modal')) { mcVid.pause(); $('mocap-modal').classList.remove('open'); } };
+$('btn-pick-vid').onclick = () => $('vid-in').click();
+$('vid-in').onchange = e => { const f = e.target.files?.[0]; if (!f) return; if (mcVidUrl) URL.revokeObjectURL(mcVidUrl); mcVidUrl = URL.createObjectURL(f); loadVidUrl(mcVidUrl, f.name); e.target.value = ''; };
+$('btn-demo-vid').onclick = async () => {
+  $('mc-engine').value = 'eyetree-cv'; $('mc-lower-row').style.display = 'none';
+  const b = await fetch('../assets/eyetree_ai_idle.mp4').then(r => r.blob());
+  if (mcVidUrl) URL.revokeObjectURL(mcVidUrl); mcVidUrl = URL.createObjectURL(b); loadVidUrl(mcVidUrl, '眼球树AI待机视频.mp4');
+};
+$('mc-engine').onchange = () => { $('mc-lower-row').style.display = $('mc-engine').value === 'mediapipe' ? 'flex' : 'none'; };
+$('mc-s').oninput = e => { const v = Math.min(parseFloat(e.target.value), parseFloat($('mc-e').value) - 0.3); $('mc-s').value = String(v); $('mc-s-lbl').textContent = v.toFixed(1) + 's'; mcVid.currentTime = v; };
+$('mc-e').oninput = e => { const v = Math.max(parseFloat(e.target.value), parseFloat($('mc-s').value) + 0.3); $('mc-e').value = String(v); $('mc-e-lbl').textContent = v.toFixed(1) + 's'; };
+$('btn-mc-play').onclick = () => { if (mcVid.paused) { mcVid.currentTime = parseFloat($('mc-s').value); mcVid.play(); $('btn-mc-play').textContent = '❚❚'; } else { mcVid.pause(); $('btn-mc-play').textContent = '▶ 试看'; } };
+$('mc-amp').oninput = e => { $('mc-amp-lbl').textContent = parseFloat(e.target.value).toFixed(2) + '×'; };
+$('btn-mc-mirror').onclick = () => { mcMirror = !mcMirror; $('btn-mc-mirror').textContent = mcMirror ? '镜像 开' : '镜像 关'; $('btn-mc-mirror').classList.toggle('on', mcMirror); };
+$('btn-mc-autofx').onclick = () => { mcAutoFx = !mcAutoFx; $('btn-mc-autofx').textContent = mcAutoFx ? '自动红圈 开' : '自动红圈 关'; $('btn-mc-autofx').classList.toggle('on', mcAutoFx); };
+
+function seekVid(v, t) {
+  return new Promise(res => {
+    const tgt = Math.max(0, Math.min(t, Math.max(0, (v.duration || 10) - 0.03)));
+    if (Math.abs(v.currentTime - tgt) < 0.02 && v.readyState >= 2) { requestAnimationFrame(() => res()); return; }
+    let ok = false, tm = 0;
+    const fin = () => { if (ok) return; ok = true; clearTimeout(tm); v.removeEventListener('seeked', onS); requestAnimationFrame(() => requestAnimationFrame(() => res())); };
+    const onS = () => { if (Math.abs(v.currentTime - tgt) <= 0.15) fin(); };
+    v.addEventListener('seeked', onS); tm = setTimeout(fin, 4000); v.currentTime = tgt;
+  });
+}
+$('btn-mc-run').onclick = async () => {
+  if (!mcVid.src) return; mcVid.pause(); $('btn-mc-run').disabled = true;
+  try {
+    const eng = $('mc-engine').value, sT = parseFloat($('mc-s').value), eT = parseFloat($('mc-e').value);
+    const nS = parseInt($('mc-samples').value, 10), amp = parseFloat($('mc-amp').value), lm = $('mc-lower-mode').value;
+    const wc = document.createElement('canvas'), vw = mcVid.videoWidth || 640, vh = mcVid.videoHeight || 360;
+    const sc = Math.min(1, 512 / Math.max(vw, vh));
+    wc.width = mcCvs.width = Math.round(vw * sc); wc.height = mcCvs.height = Math.round(vh * sc);
+    const wctx = wc.getContext('2d', { willReadFrequently: true }), out = [];
+
+    if (eng === 'eyetree-cv') {
+      if (rigMode !== 'eyetree') switchToEyeTree();
+      await seekVid(mcVid, sT); wctx.drawImage(mcVid, 0, 0, wc.width, wc.height);
+      const cal = calibrateEyeTreeVideo(wctx.getImageData(0, 0, wc.width, wc.height));
+      for (let i = 0; i < nS; i++) {
+        const vt = sT + (nS > 1 ? i / (nS - 1) : 0) * (eT - sT);
+        await seekVid(mcVid, vt); wctx.drawImage(mcVid, 0, 0, wc.width, wc.height);
+        const tr = trackEyeTreeVideoFrame(wctx.getImageData(0, 0, wc.width, wc.height), cal, vt - sT, amp, FX.ring_z);
+        drawEyeTreeTrackerOverlay(mcCvs, tr); out.push(tr);
+        $('mc-prog-fill').style.width = Math.round(((i + 1) / nS) * 100) + '%';
+        $('mc-status').textContent = `解析中 ${i + 1}/${nS}...`;
+      }
+      commitMocapFrames(out, '视频复刻_眼球树待机');
+    } else {
+      const ai = await ensurePoseAI(m => { $('mc-status').textContent = m; });
+      let prevU = null;
+      for (let i = 0; i < nS; i++) {
+        const vt = sT + (nS > 1 ? i / (nS - 1) : 0) * (eT - sT);
+        await seekVid(mcVid, vt); wctx.drawImage(mcVid, 0, 0, wc.width, wc.height);
+        mpTs += 100; const r = ai.detectForVideo(wc, mpTs); drawSkel2D(mcCvs, r.landmarks?.[0]);
+        if (r.worldLandmarks?.[0]?.length >= 25) {
+          const ret = retargetHuman(r.worldLandmarks[0], prevU, amp, lm, mcMirror); prevU = ret.upperRef;
+          out.push({ t: vt - sT, ...ret });
+        }
+        $('mc-prog-fill').style.width = Math.round(((i + 1) / nS) * 100) + '%';
+        $('mc-status').textContent = `解析中 ${i + 1}/${nS}（捕获 ${out.length} 帧）`;
+      }
+      if (out.length < 2) { $('mc-status').textContent = '⚠ 未识别到人体，异形怪视频请切换「🐙 眼球树 AI 视频直转」'; $('btn-mc-run').disabled = false; return; }
+      commitMocapFrames(out, '真人动捕动作');
+    }
+    setTimeout(() => { $('mocap-modal').classList.remove('open'); $('btn-mc-run').disabled = false; }, 400);
+  } catch (err) { $('mc-status').textContent = '解析失败：' + (err?.message || err); $('btn-mc-run').disabled = false; }
+};
+
+function stopCam() {
+  if (camRaf) { cancelAnimationFrame(camRaf); camRaf = 0; }
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  camRec = null; $('cam-pip').classList.remove('open'); $('btn-pip-rec').textContent = '🔴 录 3 秒';
+}
+$('btn-start-cam').onclick = async () => {
+  try {
+    const ai = await ensurePoseAI(m => { $('mc-status').textContent = m; });
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 }, audio: false });
+    const pv = $('pip-vid'), pc = $('pip-cvs'); pv.srcObject = camStream; await pv.play();
+    pc.width = pv.videoWidth || 640; pc.height = pv.videoHeight || 360;
+    $('mocap-modal').classList.remove('open'); $('cam-pip').classList.add('open'); setPlaying(false); camPrevU = null;
+    let lastRec = 0;
+    const step = () => {
+      if (!camStream) return;
+      if (pv.readyState >= 2) {
+        mpTs += 33; const r = ai.detectForVideo(pv, mpTs); drawSkel2D(pc, r.landmarks?.[0]);
+        if (r.worldLandmarks?.[0]?.length >= 25) {
+          const ret = retargetHuman(r.worldLandmarks[0], camPrevU, parseFloat($('mc-amp').value), $('mc-lower-mode').value, mcMirror);
+          camPrevU = ret.upperRef;
+          pose.pitch = Math.round(THREE.MathUtils.lerp(pose.pitch, ret.pitch, 0.35));
+          pose.yaw = Math.round(THREE.MathUtils.lerp(pose.yaw, ret.yaw, 0.35));
+          for (const id of getJointIds()) if (ret.targets[id] && pose.targets[id]) pose.targets[id].lerp(ret.targets[id], 0.4);
+          syncUI(); applyPose();
+          if (camRec) {
+            const now = performance.now();
+            if (now - lastRec >= 260) { lastRec = now; camRec.push({ t: (now - (camRecEnd - 3000)) / 1000, pitch: pose.pitch, yaw: pose.yaw, bigClosed: false, smallClosed: false, bigEyeBlinks: {}, targets: Object.fromEntries(getJointIds().map(a => [a, pose.targets[a].clone()])), palms: { ...pose.palms } }); }
+            $('btn-pip-rec').textContent = `录制中 ${Math.max(0, (camRecEnd - now) / 1000).toFixed(1)}s`;
+            if (now >= camRecEnd) { const rec = camRec; stopCam(); commitMocapFrames(rec, '摄像头动捕'); return; }
+          }
+        }
+      }
+      camRaf = requestAnimationFrame(step);
+    };
+    camRaf = requestAnimationFrame(step);
+  } catch (err) { $('mc-status').textContent = '无法打开摄像头：' + (err?.message || err); }
+};
+$('btn-pip-stop').onclick = stopCam;
+$('btn-pip-rec').onclick = () => { if (!camRec) { camRec = []; camRecEnd = performance.now() + 3000; } };
+
+// Render Loop
+const clock = new THREE.Clock();
+let shakeOffset = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  camera.position.sub(shakeOffset); shakeOffset.set(0, 0, 0);
+  if (isPlaying) {
+    playClock = (playClock + dt) % Math.max(0.4, getLoopEnd());
+    sampleTimeline(playClock);
+  }
+  const sh = updateLiveSkillFX(playClock);
+  if (sh && isPlaying) shakeOffset.set((Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.04, 0);
+  for (const a of EYETREE_ARMS) if (armRig[a]) armRig[a].ringHalo.lookAt(camera.position);
+  for (const id of Object.keys(uHandles)) uHandles[id].ringHalo.lookAt(camera.position);
+  controls.update(); camera.position.add(shakeOffset);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

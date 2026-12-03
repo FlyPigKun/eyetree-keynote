@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>眼球树 Boss · 3D 动作预览舞台</title>
+<style>
+  :root {
+    --bg: #08090d;
+    --panel: rgba(24, 26, 32, 0.78);
+    --line: rgba(255, 255, 255, 0.12);
+    --text: #f5f5f7;
+    --dim: #9898a6;
+    --accent: #ffd60a;
+    --accent2: #2997ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%;
+    background: radial-gradient(circle at 50% 35%, #1d212d 0%, #0a0b10 72%, #050507 100%);
+    color: var(--text);
+    font: 13px/1.35 "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  #loading {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    background: rgba(8, 9, 13, 0.88); backdrop-filter: blur(12px); z-index: 30;
+    transition: opacity .35s ease;
+  }
+  #loading.hide { opacity: 0; pointer-events: none; }
+  .spinner {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 2.5px solid rgba(255,255,255,0.14);
+    border-top-color: var(--accent);
+    animation: spin .85s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading-txt { color: var(--dim); font-size: 13px; letter-spacing: .02em; }
+
+  #clips {
+    position: fixed; left: 16px; top: 16px;
+    display: grid; grid-template-columns: repeat(2, minmax(84px, auto)); gap: 6px;
+    max-height: calc(100% - 92px); overflow-y: auto; z-index: 10;
+    padding-right: 4px;
+  }
+  #clips::-webkit-scrollbar { width: 4px; }
+  #clips::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 4px; }
+  .chip {
+    padding: 7px 11px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--panel); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    color: var(--text); font: inherit; font-weight: 500; cursor: pointer;
+    text-align: left; white-space: nowrap; transition: all .16s ease;
+  }
+  .chip:hover { border-color: rgba(255,255,255,0.34); background: rgba(40,44,54,0.88); }
+  .chip.on {
+    border-color: var(--accent); color: var(--accent);
+    background: rgba(255, 214, 10, 0.14);
+    box-shadow: 0 0 0 1px rgba(255, 214, 10, 0.45);
+  }
+
+  #hud-badge {
+    position: fixed; right: 16px; top: 16px; z-index: 10;
+    display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end;
+  }
+  .cam-btn {
+    padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--panel); backdrop-filter: blur(16px);
+    color: var(--dim); font: inherit; font-size: 12px; cursor: pointer;
+    transition: all .15s ease;
+  }
+  .cam-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.32); }
+
+  #bar {
+    position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 10;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 8px 12px;
+    background: var(--panel); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--line); border-radius: 14px;
+  }
+  #play {
+    width: 34px; height: 34px; border-radius: 50%; border: 0;
+    background: var(--accent); color: #111; font-size: 14px; font-weight: 700;
+    cursor: pointer; flex: none; display: grid; place-items: center;
+  }
+  #seek { flex: 1; accent-color: var(--accent); min-width: 80px; cursor: pointer; }
+  #time { width: 78px; text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); flex: none; font-size: 12px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; flex: none; }
+  .seg button, .tog {
+    padding: 6px 9px; border: 0; background: transparent; color: var(--dim);
+    font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; transition: all .15s ease;
+  }
+  .seg button.on { background: rgba(255,255,255,0.16); color: var(--text); }
+  .tog { border: 1px solid var(--line); border-radius: 9px; flex: none; }
+  .tog:hover { color: var(--text); border-color: rgba(255,255,255,0.3); }
+  .tog.on { color: var(--accent); border-color: var(--accent); background: rgba(255,214,10,0.12); }
+
+  #hint {
+    position: fixed; right: 16px; bottom: 72px; z-index: 9;
+    font-size: 11px; color: rgba(255,255,255,0.42); pointer-events: none;
+  }
+  #err {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    color: #ff8a80; padding: 24px; text-align: center; z-index: 40;
+    background: rgba(8,9,13,0.94); font-size: 14px; line-height: 1.7;
+  }
+  @media (max-width: 720px) {
+    #clips { grid-template-columns: repeat(3, 1fr); right: 16px; max-height: 120px; }
+    #hud-badge { display: none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" } }
+</script>
+</head>
+<body>
+<div id="loading">
+  <div class="spinner"></div>
+  <div id="loading-txt">正在加载眼球树 3D 模型与 15 段骨骼动画...</div>
+</div>
+<div id="clips"></div>
+<div id="hud-badge">
+  <button class="cam-btn" data-cam="default">全局 3/4</button>
+  <button class="cam-btn" data-cam="front">正面</button>
+  <button class="cam-btn" data-cam="close">树冠特写</button>
+  <button class="cam-btn" data-cam="top">俯视场地</button>
+</div>
+<div id="hint">左键旋转 · 右键平移 · 滚轮缩放 · 空格暂停</div>
+<div id="bar">
+  <button id="play" title="播放/暂停 (空格)">❚❚</button>
+  <input id="seek" type="range" min="0" max="1" step="0.001" value="0">
+  <div id="time">0 / 0</div>
+  <div class="seg" id="speed">
+    <button data-v="0.25">¼×</button><button data-v="0.5">½×</button><button data-v="1" class="on">1×</button>
+  </div>
+  <button class="tog on" id="loop" title="循环">⟳</button>
+  <button class="tog" id="bones" title="透视 94 根骨骼">骨骼 (94)</button>
+  <button class="tog" id="wire" title="透视线框布线">线框</button>
+  <button class="tog on" id="arena" title="切换回合场地">场地 自动</button>
+</div>
+<div id="err"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const NAMES = {
+  Idle:'待机', Slam:'上手拍地', SlamLow:'下手拍地', Combo:'连环拍',
+  Sweep:'横扫', Pincer:'夹击', EyeRain:'眼球雨', EyeBeam:'光柱',
+  CoverEyes:'捂眼', Grab:'抓人', Smash:'砸穿', ThrowGift:'扔礼物箱',
+  StealRocket:'抢火箭筒', EyesClose:'打爆闭眼', Fall:'倒下'
+};
+const FPS = 24;
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+
+scene.add(new THREE.HemisphereLight(0xf4f7ff, 0x3b3f4f, 1.7));
+const sun = new THREE.DirectionalLight(0xfffaf2, 2.3);
+sun.position.set(2.8, 4.4, 3.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, { left: -3.2, right: 3.2, top: 3.2, bottom: -3.2, near: 0.1, far: 14 });
+scene.add(sun);
+
+const rim = new THREE.DirectionalLight(0x88b4ff, 0.75);
+rim.position.set(-3, 2.5, -2.5);
+scene.add(rim);
+
+let mixer, actions = {}, current, playing = true, loop = true, speed = 1, skeleton, model, ground;
+let arenaMode = 0, arena1 = null, arena2 = null, props1 = [];
+let modelBox = null, modelSize = null, modelCenter = null;
+const ARENA_LABEL = ['场地 自动', '场地 一', '场地 二', '场地 无'];
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------------- 技能配套演示 ----------------
+let FX = null, fxGroup = new THREE.Group(), fxItems = [];
+scene.add(fxGroup);
+const B2T = (x, y, z) => new THREE.Vector3(x, z, -y);
+const ringPt = (az, r, lift = 0) => {
+  const a = az * Math.PI / 180, R = r * FX.stud;
+  return B2T(R * Math.cos(a), R * Math.sin(a), FX.ring_z + lift);
+};
+const mat = (color, opacity = 1) => new THREE.MeshBasicMaterial({
+  color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, side: THREE.DoubleSide
+});
+function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function eyeBall(r) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshStandardMaterial({ color: 0xfff4f0, emissive: 0x661111, emissiveIntensity: 0.6 })));
+  const iris = new THREE.Mesh(new THREE.SphereGeometry(r * 0.5, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
+  iris.position.y = -r * 0.62; g.add(iris);
+  return g;
+}
+function dummyFig(h) {
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x35c06a });
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(h * 0.2, h * 0.22, h * 0.6, 12), m); b.position.y = h * 0.3; g.add(b);
+  const hd = new THREE.Mesh(new THREE.SphereGeometry(h * 0.24, 12, 10), m); hd.position.y = h * 0.78; g.add(hd);
+  return g;
+}
+function burstMesh() { return new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat(0xffd76a, 0.8)); }
+function findObj(name) { let o = null; model.traverse(x => { if (!o && x.name === name) o = x; }); return o; }
+function bonePos(name, along = 0.12) { const b = findObj(name); return b ? b.localToWorld(new THREE.Vector3(0, along, 0)) : new THREE.Vector3(); }
+function objCenter(o) { return new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); }
+function arc(p0, p1, t, h) { const p = p0.clone().lerp(p1, t); p.y += h * 4 * t * (1 - t); return p; }
+
+function buildFx(clip) {
+  for (const it of fxItems) { if (it.mesh) fxGroup.remove(it.mesh); if (it.restore) it.restore(); }
+  fxItems = [];
+  if (!FX || !FX.clips[clip]) return;
+  const S = FX.stud;
+  for (const ev of FX.clips[clip]) {
+    const it = { ev };
+    if (ev.type === 'circle') {
+      it.mesh = new THREE.Mesh(new THREE.CircleGeometry(ev.rad * S, 40), mat(0xff3b30, 0.5));
+      it.mesh.rotation.x = -Math.PI / 2; it.mesh.position.copy(ringPt(ev.az, ev.r, 0.006));
+    } else if (ev.type === 'sector') {
+      const a0 = ev.az0 * Math.PI / 180, len = (ev.az1 - ev.az0) * Math.PI / 180;
+      it.mesh = new THREE.Mesh(new THREE.RingGeometry(40.5 * S, 63.5 * S, 48, 1, a0, len), mat(0xff3b30, 0.45));
+      it.mesh.rotation.x = -Math.PI / 2; it.mesh.position.y = FX.ring_z + 0.006;
+    } else if (ev.type === 'burst') {
+      it.mesh = burstMesh();
+      it.mesh.position.copy(ev.pos ? B2T(...ev.pos) : ringPt(ev.az, ev.r, 0.03));
+    } else if (ev.type === 'bombs') {
+      const R = rnd(ev.seed); it.mesh = new THREE.Group(); it.list = [];
+      const top = B2T(0, 0, 0.75);
+      for (let i = 0; i < ev.count; i++) {
+        const az = R() * 360, r = ev.r0 + R() * (ev.r1 - ev.r0), land = ev.f_land0 + R() * (ev.f_land1 - ev.f_land0);
+        const ball = eyeBall(2.4 * S), shadow = new THREE.Mesh(new THREE.CircleGeometry(4.5 * S, 24), mat(0xff3b30, 0.5)), boom = burstMesh();
+        shadow.rotation.x = -Math.PI / 2; shadow.position.copy(ringPt(az, r, 0.008)); boom.position.copy(ringPt(az, r, 0.03));
+        const start = top.clone().add(new THREE.Vector3((R() - 0.5) * 0.5, 0, (R() - 0.5) * 0.5));
+        it.mesh.add(ball, shadow, boom); it.list.push({ ball, shadow, boom, start, end: ringPt(az, r, 2.4 * S), land });
+      }
+    } else if (ev.type === 'beam' || ev.type === 'charge') {
+      it.eye = findObj(ev.obj);
+      it.mesh = ev.type === 'beam'
+        ? new THREE.Mesh(new THREE.CylinderGeometry(2.2 * S, 3.4 * S, 1, 16, 1, true), mat(0xff5a36, 0.75))
+        : new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat(0xff5a36, 0.55));
+    } else if (ev.type === 'shot') {
+      it.mesh = new THREE.Mesh(new THREE.SphereGeometry(1.6 * S, 12, 8), mat(0xffa030));
+      it.p0 = ringPt(ev.from[0], ev.from[1], 4 * S); it.p1 = B2T(...ev.to);
+    } else if (ev.type === 'dummy') {
+      it.mesh = dummyFig(5 * S);
+    } else if (ev.type === 'carry') {
+      it.obj = findObj(ev.obj);
+      if (it.obj) {
+        it.home = it.obj.position.clone(); it.anchor = B2T(...ev.anchor);
+        it.restore = () => { it.obj.position.copy(it.home); it.obj.userData.fxHidden = false; };
+      }
+    }
+    if (it.mesh) fxGroup.add(it.mesh);
+    fxItems.push(it);
+  }
+}
+
+function updateFx(f) {
+  if (!FX) return;
+  const S = FX.stud;
+  for (const it of fxItems) {
+    const ev = it.ev;
+    if (ev.type === 'circle') {
+      it.mesh.visible = f >= ev.f0 && f <= ev.f1;
+      it.mesh.material.opacity = 0.3 + 0.3 * Math.abs(Math.sin(f * 0.5));
+    } else if (ev.type === 'sector') {
+      const warn = f >= ev.f0 && f < ev.f1, dropped = ev.drop && f >= ev.f1 && f <= ev.f2;
+      it.mesh.visible = warn || dropped;
+      it.mesh.material.color.set(dropped ? 0x0c0c10 : 0xff3b30);
+      it.mesh.material.opacity = dropped ? 0.95 : 0.25 + 0.25 * Math.abs(Math.sin(f * 0.5));
+    } else if (ev.type === 'burst') {
+      const k = (f - ev.f) / 10; it.mesh.visible = k >= 0 && k <= 1;
+      it.mesh.scale.setScalar((2 + 14 * k) * S * (ev.size || 1)); it.mesh.material.opacity = 0.8 * (1 - k);
+    } else if (ev.type === 'bombs') {
+      for (const b of it.list) {
+        const t = (f - ev.f_launch) / (b.land - ev.f_launch);
+        b.ball.visible = (t >= 0 && t <= 1) || (f > b.land && f <= b.land + 14);
+        if (t >= 0 && t <= 1) b.ball.position.copy(arc(b.start, b.end, t, 0.9)); else b.ball.position.copy(b.end);
+        b.shadow.visible = f >= ev.f_launch + 6 && f <= b.land + 14;
+        b.shadow.material.opacity = 0.3 + 0.3 * Math.abs(Math.sin(f * 0.6));
+        const k = (f - (b.land + 14)) / 10; b.boom.visible = k >= 0 && k <= 1;
+        b.boom.scale.setScalar((2 + 9 * k) * S); b.boom.material.opacity = 0.8 * (1 - k);
+      }
+    } else if (ev.type === 'charge') {
+      it.mesh.visible = !!it.eye && f >= ev.f0 && f <= ev.f1;
+      if (it.mesh.visible) { it.mesh.position.copy(objCenter(it.eye)); it.mesh.scale.setScalar((3 + 6 * (f - ev.f0) / (ev.f1 - ev.f0)) * S * (1 + 0.15 * Math.sin(f * 1.3))); }
+    } else if (ev.type === 'beam') {
+      it.mesh.visible = !!it.eye && f >= ev.f0 && f <= ev.f1;
+      if (it.mesh.visible) {
+        const a = objCenter(it.eye), b = ringPt(ev.az0 + (ev.az1 - ev.az0) * (f - ev.f0) / (ev.f1 - ev.f0), ev.r, 0.02);
+        it.mesh.position.copy(a).lerp(b, 0.5);
+        it.mesh.scale.set(1, a.distanceTo(b), 1);
+        it.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.clone().sub(b).normalize());
+      }
+    } else if (ev.type === 'shot') {
+      const t = (f - ev.f0) / (ev.f1 - ev.f0); it.mesh.visible = t >= 0 && t <= 1;
+      if (it.mesh.visible) it.mesh.position.copy(it.p0).lerp(it.p1, t);
+    } else if (ev.type === 'dummy') {
+      let p;
+      if (f < ev.f0) { const [f0, a0, r0] = ev.run[0], [f1, a1, r1] = ev.run[1], t = Math.min(1, Math.max(0, (f - f0) / (f1 - f0))); p = ringPt(a0 + (a1 - a0) * t, r0 + (r1 - r0) * t); it.rel = null; }
+      else if (f <= ev.f1) { p = bonePos(ev.bone); p.y -= 4.5 * S; it.rel = p.clone(); }
+      else { const t = Math.min(1, (f - ev.f1) / (ev.f2 - ev.f1)); p = arc(it.rel || bonePos(ev.bone), ringPt(ev.to[0], ev.to[1]), t, 0.5); }
+      it.mesh.position.copy(p);
+    } else if (ev.type === 'carry' && it.obj) {
+      it.obj.userData.fxHidden = false;
+      if (f < ev.f0) { it.obj.position.copy(it.home); it.rel = null; }
+      else if (f <= ev.f1) { const p = bonePos(ev.bone); p.y -= 4 * S; it.obj.position.copy(it.home).add(p.sub(it.anchor)); it.rel = it.obj.position.clone(); }
+      else if (ev.back) it.obj.position.copy(it.home);
+      else if (ev.to) {
+        const t = (f - ev.f1) / (ev.f2 - ev.f1);
+        if (t <= 1 && it.rel) { const end = it.home.clone().add(ringPt(ev.to[0], ev.to[1], 2.5 * S).sub(it.anchor)); it.obj.position.copy(arc(it.rel, end, t, 0.45)); }
+        else it.obj.userData.fxHidden = !!ev.gone;
+      }
+    }
+  }
+}
+
+function select(name, t = 0) {
+  if (!actions[name]) return;
+  Object.values(actions).forEach(a => a.stop());
+  current = actions[name];
+  current.reset().play();
+  current.time = t;
+  current.paused = !playing;
+  document.querySelectorAll('#clips .chip').forEach(b => b.classList.toggle('on', b.dataset.clip === name));
+  $('seek').max = current.getClip().duration;
+  applyLoop();
+  buildFx(name);
+}
+function applyLoop() {
+  if (!current) return;
+  current.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+  current.clampWhenFinished = true;
+}
+function setPlaying(v) {
+  playing = v; $('play').textContent = v ? '❚❚' : '▶';
+  if (current) {
+    if (v && !loop && current.time >= current.getClip().duration - 1e-3) current.reset().play();
+    current.paused = !v;
+  }
+}
+function updateArena() {
+  if (!arena1 || !arena2) return;
+  let m = arenaMode;
+  if (m === 0) m = (current && current.getClip().name === 'Fall' && current.time > 2.2) ? 2 : 1;
+  arena1.visible = m === 1; arena2.visible = m === 2;
+  for (const o of props1) o.visible = m === 1 && !o.userData.fxHidden;
+  fxGroup.visible = m === 1;
+  if (ground) ground.visible = m !== 2;
+}
+function setArenaMode(mode) {
+  arenaMode = ((mode % 4) + 4) % 4;
+  $('arena').textContent = ARENA_LABEL[arenaMode];
+  $('arena').classList.toggle('on', arenaMode !== 3);
+}
+let wire = false;
+function setWire(v) {
+  if (!model) return;
+  wire = !!v; $('wire').classList.toggle('on', wire);
+  model.traverse(o => { if (o.isMesh && o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.wireframe = wire); });
+}
+function setBones(v) {
+  if (!skeleton) return;
+  skeleton.visible = !!v;
+  $('bones').classList.toggle('on', skeleton.visible);
+}
+function setCameraView(v) {
+  if (!modelSize || !modelCenter) return;
+  const c = modelCenter, size = modelSize;
+  controls.target.copy(c);
+  if (v === 'close') {
+    controls.target.set(c.x, c.y + size.y * 0.08, c.z);
+    camera.position.set(c.x + size.y * 0.25, c.y + size.y * 0.16, c.z + size.y * 0.95);
+  } else if (v === 'back') {
+    camera.position.set(c.x - size.y * 0.9, c.y + size.y * 0.5, c.z - size.y * 2.0);
+  } else if (v === 'front') {
+    camera.position.set(c.x, c.y + size.y * 0.22, c.z + size.y * 2.55);
+  } else if (v === 'top') {
+    camera.position.set(c.x - size.y * 0.45, c.y + size.y * 1.65, c.z + size.y * 1.65);
+  } else {
+    camera.position.set(c.x + size.y * 1.8, c.y + size.y * 0.78, c.z + size.y * 1.95);
+  }
+  controls.update();
+}
+
+Promise.all([
+  fetch('./fx.json').then(r => r.ok ? r.json() : null).catch(() => null),
+  new Promise((ok, bad) => new GLTFLoader().load('./model.glb', ok, undefined, bad)),
+]).then(([fx, gltf]) => {
+  FX = fx;
+  model = gltf.scene;
+  model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+  scene.add(model);
+  arena1 = model.getObjectByName('Arena1');
+  arena2 = model.getObjectByName('Arena2');
+  model.traverse(o => { if (/^(Gift|Rocket|Pad)_\d+$/.test(o.name)) props1.push(o); });
+
+  if (arena2) arena2.visible = false;
+  modelBox = new THREE.Box3().setFromObject(model);
+  if (arena2) arena2.visible = true;
+  modelSize = modelBox.getSize(new THREE.Vector3());
+  modelCenter = modelBox.getCenter(new THREE.Vector3());
+
+  ground = new THREE.Mesh(
+    new THREE.CircleGeometry(modelSize.y * 2.4, 64),
+    new THREE.MeshStandardMaterial({ color: 0x1a1d26, roughness: 0.95 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = modelBox.min.y;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const grid = new THREE.GridHelper(modelSize.y * 4.4, 24, 0x3b4052, 0x242834);
+  grid.position.y = modelBox.min.y + 0.001;
+  scene.add(grid);
+
+  setCameraView(params.get('view') || 'default');
+
+  skeleton = new THREE.SkeletonHelper(model);
+  skeleton.visible = false;
+  scene.add(skeleton);
+
+  mixer = new THREE.AnimationMixer(model);
+  const order = Object.keys(NAMES);
+  const rank = n => { const i = order.indexOf(n); return i < 0 ? 999 : i; };
+  const clips = [...gltf.animations].sort((a, b) => rank(a.name) - rank(b.name));
+  clips.forEach(clip => {
+    actions[clip.name] = mixer.clipAction(clip);
+    const b = document.createElement('button');
+    b.className = 'chip'; b.dataset.clip = clip.name; b.textContent = NAMES[clip.name] || clip.name;
+    b.onclick = () => { select(clip.name); setPlaying(true); };
+    $('clips').appendChild(b);
+  });
+
+  if (params.has('t')) setPlaying(false);
+  select(params.get('clip') || clips[0]?.name, parseFloat(params.get('t') || '0'));
+  if (params.has('bones')) setBones(true);
+  if (params.has('wire')) setWire(true);
+  if (params.has('arena')) setArenaMode(parseInt(params.get('arena')));
+
+  $('loading').classList.add('hide');
+  try { window.parent.postMessage({ type: 'viewerReady', clips: clips.map(c => c.name) }, '*'); } catch (_) {}
+}).catch(e => {
+  $('loading').classList.add('hide');
+  $('err').style.display = 'flex';
+  $('err').innerHTML = '模型加载失败：' + (e.message || e) + '<br>请通过「启动发布会.bat」以本地 HTTP 服务打开本页。';
+});
+
+$('play').onclick = () => setPlaying(!playing);
+$('seek').oninput = e => { if (current) { setPlaying(false); current.time = parseFloat(e.target.value); } };
+$('speed').onclick = e => {
+  if (!e.target.dataset.v) return;
+  speed = parseFloat(e.target.dataset.v);
+  document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', b === e.target));
+};
+$('loop').onclick = e => { loop = !loop; e.target.classList.toggle('on', loop); applyLoop(); };
+$('bones').onclick = () => setBones(!skeleton?.visible);
+$('wire').onclick = () => setWire(!wire);
+$('arena').onclick = () => setArenaMode(arenaMode + 1);
+document.querySelectorAll('.cam-btn').forEach(b => b.onclick = () => setCameraView(b.dataset.cam));
+
+addEventListener('message', e => {
+  const d = e.data;
+  if (!d || typeof d !== 'object') return;
+  if (d.type === 'selectClip' && d.clip) { select(d.clip, 0); setPlaying(true); }
+  if (d.type === 'setBones') setBones(!!d.value);
+  if (d.type === 'setWire') setWire(!!d.value);
+  if (d.type === 'setArena' && typeof d.mode === 'number') setArenaMode(d.mode);
+  if (d.type === 'setCamera' && d.view) setCameraView(d.view);
+  if (d.type === 'preset') {
+    if (d.clip) { select(d.clip, 0); setPlaying(true); }
+    if (typeof d.bones === 'boolean') setBones(d.bones);
+    if (typeof d.wire === 'boolean') setWire(d.wire);
+    if (typeof d.arena === 'number') setArenaMode(d.arena);
+    if (d.view) setCameraView(d.view);
+  }
+});
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  if (current && (e.code === 'ArrowRight' || e.code === 'ArrowLeft')) {
+    setPlaying(false);
+    const d = current.getClip().duration;
+    current.time = Math.min(d, Math.max(0, current.time + (e.code === 'ArrowRight' ? 1 : -1) / FPS));
+  }
+});
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  if (mixer) mixer.update(playing ? dt * speed : 0);
+  if (current) {
+    const d = current.getClip().duration;
+    if (document.activeElement !== $('seek')) $('seek').value = current.time;
+    $('time').textContent = Math.round(current.time * FPS) + ' / ' + Math.round(d * FPS);
+    if (playing && !loop && current.time >= d - 1e-3) setPlaying(false);
+    if (model) { model.updateMatrixWorld(true); updateFx(current.time * FPS); updateArena(); }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
