@@ -1190,17 +1190,17 @@
       const hitOnce = k => { if (!onceSet.has(k)) { onceSet.add(k); hit(k); } };
 
       const day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-      hit('pv');
+      hit('total_pv');
       hit('d_' + day);
 
       let isNewUv = true, isNewDayUv = true;
       try {
-        if (localStorage.getItem('et_uv_v1')) isNewUv = false;
-        else localStorage.setItem('et_uv_v1', '1');
+        if (localStorage.getItem('et_uv_v2')) isNewUv = false;
+        else localStorage.setItem('et_uv_v2', '1');
         if (localStorage.getItem('et_uday_v1') === day) isNewDayUv = false;
         else localStorage.setItem('et_uday_v1', day);
       } catch (_) {}
-      if (isNewUv) hit('uv');
+      if (isNewUv) hit('total_uv');
       if (isNewDayUv) hit('du_' + day);
 
       const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || innerWidth < 768;
