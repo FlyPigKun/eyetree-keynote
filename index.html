@@ -1159,6 +1159,83 @@
       [a, b].forEach(v => { if (v) { v.currentTime = 0; v.play().catch(() => {}); } });
     };
   }
+
+  // Silent Analytics Beacon (zero UI, fail-safe, GitHub Pages only)
+  (() => {
+    try {
+      const host = location.hostname || '';
+      const q = location.search || '';
+      if (!/flypigkun\.github\.io$/i.test(host)) return;
+      if (/[?&]notrack(=1|&|$)/i.test(q)) {
+        try { localStorage.setItem('et_notrack', '1'); } catch (_) {}
+        return;
+      }
+      if (/[?&]track=1/i.test(q)) {
+        try { localStorage.removeItem('et_notrack'); } catch (_) {}
+      }
+      try { if (localStorage.getItem('et_notrack') === '1') return; } catch (_) {}
+
+      const API = 'https://abacus.jasoncameron.dev/hit/fk-eyetree-kn-261210/';
+      const queue = [];
+      let busy = false;
+      const drain = () => {
+        if (busy || !queue.length) return;
+        busy = true;
+        const k = queue.shift();
+        fetch(API + encodeURIComponent(k), { mode: 'cors', keepalive: true }).catch(() => {});
+        setTimeout(() => { busy = false; drain(); }, 260);
+      };
+      const hit = k => { queue.push(k); drain(); };
+      const onceSet = new Set();
+      const hitOnce = k => { if (!onceSet.has(k)) { onceSet.add(k); hit(k); } };
+
+      const day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+      hit('pv');
+      hit('d_' + day);
+
+      let isNewUv = true, isNewDayUv = true;
+      try {
+        if (localStorage.getItem('et_uv_v1')) isNewUv = false;
+        else localStorage.setItem('et_uv_v1', '1');
+        if (localStorage.getItem('et_uday_v1') === day) isNewDayUv = false;
+        else localStorage.setItem('et_uday_v1', day);
+      } catch (_) {}
+      if (isNewUv) hit('uv');
+      if (isNewDayUv) hit('du_' + day);
+
+      const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || innerWidth < 768;
+      hit(isMobile ? 'dev_m' : 'dev_d');
+
+      const timers = new Map();
+      const aObs = new IntersectionObserver(es => {
+        es.forEach(en => {
+          const id = en.target.id;
+          if (!id) return;
+          if (en.isIntersecting) {
+            if (!onceSet.has('sl_' + id) && !timers.has(id)) {
+              timers.set(id, setTimeout(() => {
+                timers.delete(id);
+                hitOnce('sl_' + id);
+              }, 800));
+            }
+          } else if (timers.has(id)) {
+            clearTimeout(timers.get(id));
+            timers.delete(id);
+          }
+        });
+      }, { threshold: 0.3 });
+      slides.forEach(s => aObs.observe(s));
+
+      document.querySelectorAll('#mode-switch .m-btn').forEach(b => {
+        b.addEventListener('click', () => { if (b.dataset.mode === 'pose') hitOnce('act_3d_pose'); });
+      });
+      document.addEventListener('click', e => {
+        if (e.target.closest('.vid-zoom, .frame img, .rig-box img')) hitOnce('act_lightbox');
+      }, true);
+      const fsBtn = $('btn-fs');
+      if (fsBtn) fsBtn.addEventListener('click', () => hitOnce('act_fs'));
+    } catch (_) {}
+  })();
 })();
 </script>
 </body>
